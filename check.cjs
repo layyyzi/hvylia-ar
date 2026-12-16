@@ -153,7 +153,17 @@ runInContext(`
   assert.ok(Math.abs(results.level - 20 * Math.log10(amplitude / Math.sqrt(2))) < 0.1);
   captureWave(wave, sampleRate, captured);
   assert.ok(captured.every((value) => Math.abs(value) <= amplitude));
-  assert.ok(captured[0] >= 0 && captured[0] < 0.05);
+  assert.ok(Math.abs(captured[0]) < 0.00001, "Крива починається на перетині нуля");
+
+  const visible = new Float32Array(2);
+  const snapshot = Float32Array.of(0.5, -0.5);
+  smoothMicrophoneWave(visible, snapshot, 0.033);
+  assert.ok(visible[0] > 0.15 && visible[0] < 0.25, "Перший кадр робить лише частину переходу");
+  assert.ok(Math.abs(visible[0] + visible[1]) < 0.001);
+  for (let i = 0; i < 10; i++) smoothMicrophoneWave(visible, snapshot, 0.033);
+  assert.ok(Math.abs(visible[0] - snapshot[0]) < 0.005, "Стабільна хвиля зберігає форму");
+  smoothMicrophoneWave(visible, Float32Array.of(-0.5, 0.5), 0.033);
+  assert.ok(visible[0] > 0.05 && visible[0] < 0.2, "Різка зміна згладжується між кадрами");
 
   const quiet = Float32Array.of(0.004, -0.004, 0.004, -0.004);
   const quietVisual = scaleMicrophoneWave(quiet, 0, 0.034);
@@ -162,6 +172,9 @@ runInContext(`
   const background = Float32Array.of(0.03, -0.03);
   scaleMicrophoneWave(background, 0, 0.034);
   assert.ok(Math.abs(Math.max(...background) - 0.42) < 0.001, "Пік 3% займає близько 42% шкали графіка");
+  const voice = Float32Array.of(0.095, -0.095);
+  scaleMicrophoneWave(voice, 0, 0.034);
+  assert.ok(Math.abs(Math.max(...voice) - 0.55) < 0.001, "Підсилений голос має помірніший розмах");
   const silence = new Float32Array(4);
   assert.equal(scaleMicrophoneWave(silence, quietVisual.peak, 0.034).gain, 1);
   assert.ok(silence.every((value) => value === 0));

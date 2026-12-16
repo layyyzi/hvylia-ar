@@ -62,13 +62,21 @@ function captureWave(samples, sampleRate, output) {
   const earliest = Math.max(1, start - Math.round(0.008 * sampleRate));
   for (let i = start; i >= earliest; i--) {
     if (samples[i - 1] <= 0 && samples[i] > 0) {
-      start = i;
+      start = i - samples[i] / (samples[i] - samples[i - 1]);
       break;
     }
   }
   for (let i = 0; i < output.length; i++) {
-    output[i] = samples[start + Math.round(i * (length - 1) / (output.length - 1))];
+    const position = start + i * (length - 1) / (output.length - 1);
+    const left = Math.floor(position);
+    const right = Math.min(left + 1, samples.length - 1);
+    output[i] = samples[left] + (samples[right] - samples[left]) * (position - left);
   }
+}
+
+function smoothMicrophoneWave(visible, captured, seconds) {
+  const amount = 1 - Math.exp(-seconds / 0.065);
+  for (let i = 0; i < visible.length; i++) visible[i] += (captured[i] - visible[i]) * amount;
 }
 
 function newMicrophoneGate() {
@@ -115,7 +123,7 @@ function scaleMicrophoneWave(samples, previousPeak, seconds, gate) {
     samples.fill(0);
     return { peak: heldPeak, gain: 1, active };
   }
-  const gain = peak < 0.0004 ? 1 : Math.max(1, Math.min(14, 0.72 / heldPeak));
+  const gain = peak < 0.0004 ? 1 : Math.max(1, Math.min(14, 0.55 / heldPeak));
   for (let i = 0; i < samples.length; i++) {
     samples[i] = Math.max(-1, Math.min(1, (samples[i] - mean) * gain));
   }

@@ -5,7 +5,7 @@ const stage = el("stage");
 const canvas = el("scene");
 const ctx = canvas.getContext("2d");
 const video = el("video");
-const detector = new AR.Detector({ dictionaryName: MARKER_DICTIONARY, maxHammingDistance: 1 });
+const detector = new AR.Detector({ dictionaryName: MARKER_DICTIONARY, maxHammingDistance: 3 });
 const scan = document.createElement("canvas");
 const scanCtx = scan.getContext("2d", { willReadFrequently: true });
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -116,10 +116,8 @@ function trackMarker(timestamp) {
     if (!corners) return point;
     return { x: 0.72 * point.x + 0.28 * corners[i].x, y: 0.72 * point.y + 0.28 * corners[i].y };
   });
-  const nextPose = estimator.pose(nextCorners);
-  if (!(nextPose.bestError >= 0 && nextPose.bestError < 7) || !(nextPose.bestTranslation[2] > 0)) return;
   corners = nextCorners;
-  pose = nextPose;
+  pose = estimateMarkerPose(estimator, corners);
   lastSeen = timestamp;
 }
 
@@ -137,14 +135,19 @@ function drawCamera(width, height, timestamp, elapsed) {
     }
     lastScan = timestamp;
   }
-  if (pose && timestamp - lastSeen <= 170) {
-    status("locked", "Мітку розпізнано. Рухай камеру, щоб оглянути хвилю.");
+  if (corners && timestamp - lastSeen <= 170) {
     ctx.save();
     ctx.beginPath();
     ctx.rect(frame.x, frame.y, frame.width, frame.height);
     ctx.clip();
-    const project = cameraProjection(pose, estimator.focalLength, scan.width, scan.height, frame);
-    drawWaveScene(ctx, project, signal, elapsed, true);
+    if (pose) {
+      status("locked", "Мітку розпізнано. Рухай камеру, щоб оглянути хвилю.");
+      const project = cameraProjection(pose, estimator.focalLength, scan.width, scan.height, frame);
+      drawWaveScene(ctx, project, signal, elapsed, true);
+    } else {
+      status("seen", "Мітку видно. Трохи зміни кут камери, щоб з’явилася хвиля.");
+    }
+    drawMarkerFrame(ctx, corners, scan.width, scan.height, frame);
     ctx.restore();
   } else {
     corners = null;

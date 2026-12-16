@@ -25,6 +25,43 @@ function demoProjection(width, height) {
   };
 }
 
+function estimateMarkerPose(estimator, corners) {
+  const pose = estimator.pose(corners);
+  const shortestSide = Math.min(...corners.map((corner, i) => {
+    const next = corners[(i + 1) % corners.length];
+    return Math.hypot(next.x - corner.x, next.y - corner.y);
+  }));
+  // POSIT додає похибки чотирьох кутів. Допуск має зростати разом із розміром мітки в кадрі.
+  const tolerance = Math.max(7, shortestSide * 0.12);
+  return pose.bestError >= 0 && pose.bestError <= tolerance && pose.bestTranslation[2] > 0 ? pose : null;
+}
+
+function drawMarkerFrame(ctx, corners, imageWidth, imageHeight, frame) {
+  const points = corners.map(({ x, y }) => ({
+    x: frame.x + (x / imageWidth + 0.5) * frame.width,
+    y: frame.y + (0.5 - y / imageHeight) * frame.height
+  }));
+  ctx.save();
+  ctx.beginPath();
+  const leg = 0.24;
+  points.forEach((point, i) => {
+    const before = points[(i + 3) % 4];
+    const after = points[(i + 1) % 4];
+    ctx.moveTo(point.x + (before.x - point.x) * leg, point.y + (before.y - point.y) * leg);
+    ctx.lineTo(point.x, point.y);
+    ctx.lineTo(point.x + (after.x - point.x) * leg, point.y + (after.y - point.y) * leg);
+  });
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = "#102c28d9";
+  ctx.stroke();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = "#e6f9a5";
+  ctx.stroke();
+  ctx.restore();
+}
+
 function cameraProjection(pose, focalLength, imageWidth, imageHeight, frame) {
   const rotation = pose.bestRotation;
   const translation = pose.bestTranslation;

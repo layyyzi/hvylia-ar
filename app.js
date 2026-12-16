@@ -152,9 +152,10 @@ function drawPlot(project, width, height, cameraMode) {
     drawWaveScene(ctx, project || demoProjection(width, height), trace, elapsed, cameraMode, captured);
     return;
   }
+  const top = !live && settings.view === "2d" ? 82 : 38;
   const flat = cameraMode
     ? ([x, y]) => project([(x - 0.5) * 2.72, (0.5 - y) * 1.5, 0])
-    : ([x, y]) => [40 + x * (width - 64), 57 + y * (height - 115)];
+    : ([x, y]) => [40 + x * (width - 64), top + y * Math.max(1, height - top - 54)];
   drawFlatPlot(ctx, flat, {
     signal: trace, elapsed, samples: captured, cameraMode,
     bins: settings.view === "spectrum" ? bins : null, maxHz: mic?.sampleRate / 2 || 24000

@@ -333,7 +333,8 @@ function syncMicrophone(current) {
     showMeasurements(null);
     micStatus("error", "Звук перервано. Вимкни мікрофон і ввімкни його ще раз.");
   } else {
-    micStatus("active", "Мікрофон активний. Сигнал обробляється локально.");
+    if (current.gate.calibration) micStatus("calibrating", "Помовчи пів секунди, поки визначається фоновий шум.");
+    else micStatus("active", "Мікрофон активний. Сигнал обробляється локально.");
   }
   invalidate();
 }
@@ -415,6 +416,8 @@ async function toggleMicrophone() {
     current.bands = spectrumBands(current.fft.length, current.sampleRate, bins.length);
     current.visualPeak = 0;
     current.gain = 1;
+    current.gate = { calibration: [], elapsed: 0, floor: 0, frames: 0, hold: 0 };
+    current.active = false;
     current.silent = current.context.createGain();
     current.silent.gain.value = 0;
     // Під'єднаний граф підтримує аналіз у WebKit, нульовий рівень виключає звук із динаміків.
@@ -437,21 +440,28 @@ function readMicrophone(timestamp) {
   const updateMetrics = timestamp - lastMetrics >= 150;
   analyser.getFloatTimeDomainData(wave);
   captureWave(wave, sampleRate, samples);
-  const visual = scaleMicrophoneWave(samples, mic.visualPeak, seconds);
+  const visual = scaleMicrophoneWave(samples, mic.visualPeak, seconds, mic.gate);
   mic.visualPeak = visual.peak;
   mic.gain = visual.gain;
+  mic.active = visual.active;
+  if (!mic.gate.calibration && el("mic-status").dataset.state === "calibrating") {
+    micStatus("active", "Мікрофон активний. Сигнал обробляється локально.");
+  }
   if (updateMetrics || settings.view === "spectrum") {
     analyser.getFloatFrequencyData(fft);
     microphoneSpectrum(fft, bands, bins);
   }
   if (updateMetrics) {
     lastMetrics = timestamp;
-    showMeasurements(measureAudio(wave, fft, sampleRate));
+    const data = measureAudio(wave, fft, sampleRate);
+    if (!visual.active) data.frequency = null;
+    showMeasurements(data);
     if (settings.view !== "spectrum") el("plot-label").textContent = microphoneLabel();
   }
 }
 
 function microphoneLabel() {
+  if (mic?.analyser && !mic.active) return mic.gate.calibration ? "Визначаю фон" : "Фоновий шум";
   const gain = Math.round(mic?.gain || 1);
   return gain > 1 ? `Сигнал ×${gain}` : "Сигнал";
 }

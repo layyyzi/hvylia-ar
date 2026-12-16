@@ -71,18 +71,49 @@ function captureWave(samples, sampleRate, output) {
   }
 }
 
-function scaleMicrophoneWave(samples, previousPeak, seconds) {
+function updateMicrophoneGate(gate, rms, peak, seconds) {
+  const dt = Math.min(seconds, 0.06);
+  if (gate.calibration) {
+    gate.calibration.push(rms);
+    gate.elapsed += dt;
+    if (gate.elapsed < 0.5) return peak >= 0.09;
+    const levels = gate.calibration.sort((a, b) => a - b);
+    gate.floor = Math.min(0.025, Math.max(0.0007, levels[Math.floor(levels.length / 3)]));
+    gate.calibration = null;
+  }
+  const threshold = gate.floor * (gate.hold > 0 ? 1.25 : 1.65);
+  gate.frames = rms > threshold ? gate.frames + 1 : 0;
+  if (gate.frames >= 2 || peak >= Math.max(0.025, gate.floor * 4.5)) gate.hold = 0.13;
+  else gate.hold = Math.max(0, gate.hold - dt);
+  if (!gate.hold) {
+    const rate = rms < gate.floor ? 0.45 : 2.5;
+    gate.floor = Math.max(0.0007, Math.min(0.025, gate.floor + (rms - gate.floor) * (1 - Math.exp(-dt / rate))));
+  }
+  return gate.hold > 0;
+}
+
+function scaleMicrophoneWave(samples, previousPeak, seconds, gate) {
   let sum = 0;
   for (const value of samples) sum += value;
   const mean = sum / samples.length;
   let peak = 0;
-  for (const value of samples) peak = Math.max(peak, Math.abs(value - mean));
+  let sumSquares = 0;
+  for (const value of samples) {
+    const centered = value - mean;
+    peak = Math.max(peak, Math.abs(centered));
+    sumSquares += centered * centered;
+  }
+  const active = !gate || updateMicrophoneGate(gate, Math.sqrt(sumSquares / samples.length), peak, seconds);
   const heldPeak = Math.max(peak, previousPeak * Math.exp(-seconds / 0.35));
+  if (!active) {
+    samples.fill(0);
+    return { peak: heldPeak, gain: 1, active };
+  }
   const gain = peak < 0.0004 ? 1 : Math.max(1, Math.min(14, 0.72 / heldPeak));
   for (let i = 0; i < samples.length; i++) {
     samples[i] = Math.max(-1, Math.min(1, (samples[i] - mean) * gain));
   }
-  return { peak: heldPeak, gain };
+  return { peak: heldPeak, gain, active };
 }
 
 function spectrumPosition(hz, maxHz) {

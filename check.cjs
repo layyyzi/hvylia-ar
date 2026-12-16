@@ -169,6 +169,24 @@ runInContext(`
   assert.equal(scaleMicrophoneWave(loud, quietVisual.peak, 0.034).gain, 1);
   assert.deepEqual([...loud], [-1, 1]);
 
+  const gate = { calibration: [], elapsed: 0, floor: 0, frames: 0, hold: 0 };
+  const frame = (rms, peak = rms * 2) => updateMicrophoneGate(gate, rms, peak, 0.032);
+  for (let i = 0; i < 25; i++) assert.equal(frame(0.01, 0.035), false);
+  assert.equal(gate.calibration, null);
+  assert.ok(Math.abs(gate.floor - 0.01) < 0.001, "Запам'ятовується типовий фон близько −40 дБFS");
+  const ambient = Float32Array.of(0.009, -0.009, 0.011, -0.011);
+  assert.equal(scaleMicrophoneWave(ambient, 0, 0.032, gate).active, false);
+  assert.deepEqual([...ambient], [0, 0, 0, 0]);
+  assert.equal(frame(0.025, 0.04), false, "Один короткий сплеск фону не відкриває графік");
+  assert.equal(frame(0.025, 0.04), true, "Два кадри голосу відкривають графік");
+  assert.equal(frame(0.01), true, "Коротка пауза в голосі не смикає лінію");
+  for (let i = 0; i < 5; i++) frame(0.01);
+  assert.equal(frame(0.01, 0.035), false, "Графік знову рівний під час мовчання");
+  assert.equal(frame(0.01, 0.11), true, "Короткий гучний імпульс відкриває графік одразу");
+  for (let i = 0; i < 50; i++) frame(0.0008);
+  assert.equal(frame(0.004, 0.006), false);
+  assert.equal(frame(0.004, 0.006), true, "Після тихішого фону графік реагує на слабший сигнал");
+
   const frontFacing = { bestRotation: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], bestTranslation: [0, 0, 3] };
   const projected = markerWaveProjection(cameraProjection(frontFacing, 240, 240, 320, { x: 0, y: 0, width: 240, height: 320 }));
   assert.ok(Math.abs(projected([0, 0, -1])[1] - projected([0, 0, 0])[1]) > 50,

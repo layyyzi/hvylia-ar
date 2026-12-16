@@ -17,12 +17,13 @@ function waveValue(shape, phase) {
 }
 
 function demoProjection(width, height) {
-  const scale = Math.min(width / 4.35, height / 2.36);
+  const compact = height < 210;
+  const scale = Math.min(width / 4.35, (compact ? Math.max(0, height - 24) : height) / 2.36);
   return ([x, y, z]) => {
     const perspective = 4.8 / (4.8 + y * 0.67 + z * 0.27 - x * 0.11);
     return [
       width * 0.49 + (x + y * 0.55) * scale * perspective,
-      height * 0.62 + (x * 0.14 - y * 0.52 + z) * scale * perspective
+      height * (compact ? 0.56 : 0.62) + (x * 0.14 - y * 0.52 + z) * scale * perspective
     ];
   };
 }

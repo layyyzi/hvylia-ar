@@ -152,10 +152,14 @@ function drawPlot(project, width, height, cameraMode) {
     drawWaveScene(ctx, project || demoProjection(width, height), trace, elapsed, cameraMode, captured);
     return;
   }
-  const top = !live && settings.view === "2d" ? 82 : 38;
+  const tight = height < 160;
+  let top = tight ? 12 : 38;
+  if (!live && settings.view === "2d") top += tight ? 24 : 44;
+  const bottom = height - (tight ? 45 : 54);
+  const inset = tight ? 30 : 40;
   const flat = cameraMode
     ? ([x, y]) => project([(x - 0.5) * 2.72, (0.5 - y) * 1.5, 0])
-    : ([x, y]) => [40 + x * (width - 64), top + y * Math.max(1, height - top - 54)];
+    : ([x, y]) => [inset + x * (width - inset - 18), top + y * Math.max(1, bottom - top)];
   drawFlatPlot(ctx, flat, {
     signal: trace, elapsed, samples: captured, cameraMode,
     bins: settings.view === "spectrum" ? bins : null, maxHz: mic?.sampleRate / 2 || 24000
@@ -328,7 +332,7 @@ function stopMicrophone(message) {
   pressed("mic", false);
   el("mic").textContent = "Увімкнути мікрофон";
   if (message) micStatus("error", message);
-  else micStatus("idle", "Скажи щось, плесни в долоні або ввімкни музику поруч. Звук обробляється на пристрої.");
+  else micStatus("idle", "Скажи щось або плесни. Звук обробляється локально.");
   invalidate();
 }
 
@@ -436,7 +440,7 @@ function updateControls() {
   el("amplitude").setAttribute("aria-valuetext", `${amplitude} відсотків`);
   el("reference-legend").hidden = !reference || live || spectrum;
   el("plot-label").textContent = spectrum ? (live ? "FFT" : "Гармоніки тону") : "Сигнал";
-  el("plot-scale").textContent = spectrum ? "дБFS · логарифмічна вісь частот" : `Вікно ${live ? 32 : 8} мс`;
+  el("plot-scale").textContent = spectrum ? "дБFS · лог. шкала" : `Вікно ${live ? 32 : 8} мс`;
   canvas.setAttribute("aria-label", spectrum ? "Частотний спектр сигналу" : `Звукова хвиля у ${view.toUpperCase()}`);
   pressed("source-tone", !live);
   pressed("source-mic", live);
@@ -477,7 +481,9 @@ function setPaused(value) {
 function fullscreenButton() {
   const expanded = document.fullscreenElement === instrument || fallbackFullscreen;
   pressed("fullscreen", expanded);
-  el("fullscreen").textContent = expanded ? "Вийти" : "На весь екран";
+  const label = expanded ? "Вийти з повного екрана" : "На весь екран";
+  el("fullscreen").querySelector("span").textContent = expanded ? "Вийти" : label;
+  el("fullscreen").setAttribute("aria-label", label);
   invalidate();
 }
 

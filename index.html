@@ -2,7 +2,7 @@
 <html lang="uk">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#e6f3ee">
   <title>Хвиля AR — лабораторія звуку</title>
   <link rel="stylesheet" href="style.css">
@@ -11,6 +11,7 @@
   <script src="vendor/svd.js" defer></script>
   <script src="vendor/posit1.js" defer></script>
   <script src="scene.js" defer></script>
+  <script src="acoustics.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -28,16 +29,19 @@
   </svg>
   <header class="masthead">
     <div class="wordmark"><span class="brand-mark"><svg class="icon"><use href="#wave-icon"/></svg></span>Хвиля <span>AR</span></div>
-    <button id="open-marker" class="button marker-button"><svg class="icon"><use href="#marker-icon"/></svg>AR-мітка</button>
+    <div class="header-actions">
+      <button id="open-help" class="button">Інструкція</button>
+      <button id="open-marker" class="button marker-button"><svg class="icon"><use href="#marker-icon"/></svg>AR-мітка</button>
+    </div>
   </header>
 
   <main>
     <div class="intro">
       <h1>Лабораторія звуку</h1>
-      <p>Почуй тон і побач, як змінюється його хвиля.</p>
+      <p>Створи тон або досліди звук навколо через мікрофон.</p>
     </div>
     <div class="lab">
-      <section class="instrument" aria-labelledby="scene-title">
+      <section id="instrument" class="instrument" aria-labelledby="scene-title">
         <div class="instrument-head">
           <h2 id="scene-title">Модель хвилі</h2>
           <div class="mode" role="group" aria-label="Режим перегляду">
@@ -47,20 +51,34 @@
         </div>
         <div id="stage" class="stage" data-mode="demo">
           <video id="video" playsinline muted hidden></video>
-          <canvas id="scene" aria-label="Просторова візуалізація звукової хвилі"></canvas>
-          <div class="readout" aria-hidden="true"><span>ПЕРІОД</span><strong id="period">2,27 <small>мс</small></strong></div>
+          <canvas id="scene" role="img" aria-label="Просторова візуалізація звукової хвилі"></canvas>
+          <div class="readout" id="tone-readout"><span>ПЕРІОД</span><strong id="period">2,27 <small>мс</small></strong></div>
           <div id="target" class="target" hidden aria-hidden="true"></div>
           <div class="plot-foot" aria-hidden="true">
-            <span><i></i>Сигнал</span>
+            <span><i></i><b id="plot-label">Сигнал</b></span>
             <span id="reference-legend" hidden><i></i>Еталон 440 Гц</span>
-            <span class="time">Вікно 8 мс</span>
+            <span id="plot-scale" class="time">Вікно 8 мс</span>
           </div>
         </div>
-        <p class="scene-status" id="scene-status" role="status" data-state="demo">Демо працює без камери. Для AR перемкнись на камеру й наведи її на мітку.</p>
+        <div class="plot-tools" role="group" aria-label="Візуалізація">
+          <div class="view-options" role="group" aria-label="Вигляд графіка">
+            <button id="view-2d" aria-pressed="false">2D</button>
+            <button id="view-3d" aria-pressed="true">3D</button>
+            <button id="spectrum" aria-pressed="false">Спектр</button>
+          </div>
+          <button id="pause" aria-pressed="false">Пауза</button>
+          <button id="fullscreen" aria-pressed="false">На весь екран</button>
+        </div>
+        <p class="scene-status" id="scene-status" role="status" data-state="demo">Для AR увімкни камеру й наведи її на мітку.</p>
       </section>
 
       <section class="controls" aria-labelledby="controls-title">
-        <h2 id="controls-title">Параметри сигналу</h2>
+        <div class="controls-head"><h2 id="controls-title">Джерело сигналу</h2><button id="reset" class="button">Скинути</button></div>
+        <div class="frequencies sources" role="group" aria-label="Джерело сигналу">
+          <button id="source-tone" aria-pressed="true">Тон</button>
+          <button id="source-mic" aria-pressed="false">Мікрофон</button>
+        </div>
+        <div id="tone-controls">
         <div class="parameter">
           <div class="parameter-head">
             <label for="frequency">Частота</label>
@@ -89,8 +107,20 @@
           </div>
         </fieldset>
         <label class="compare"><input id="reference" type="checkbox" role="switch"><span>Еталон 440 Гц</span></label>
+        <div class="wavelength"><span>Довжина хвилі <small>у повітрі, 20 °C</small></span><output id="wavelength" for="frequency">0,78 м</output></div>
         <button id="sound" class="button sound-button" aria-pressed="false"><svg class="icon"><use href="#play-icon"/></svg><span>Відтворити тон</span></button>
         <p id="audio-status" class="audio-status" role="status" hidden></p>
+        </div>
+        <div id="mic-controls" hidden>
+          <dl class="measurements">
+            <div><dt>Домінантна частота</dt><dd id="dominant">—</dd></div>
+            <div><dt>Пікова амплітуда</dt><dd id="peak">—</dd></div>
+            <div><dt>Рівень сигналу (RMS)</dt><dd id="level">—</dd></div>
+          </dl>
+          <p class="mic-note">% від цифрового максимуму, дБFS — цифровий рівень.</p>
+          <button id="mic" class="button sound-button" aria-pressed="false">Увімкнути мікрофон</button>
+          <p id="mic-status" class="audio-status" role="status" data-state="idle">Скажи щось, плесни в долоні або ввімкни музику поруч. Звук обробляється на пристрої.</p>
+        </div>
       </section>
     </div>
   </main>
@@ -99,7 +129,22 @@
     <div class="marker-head"><h2 id="marker-title">AR-мітка</h2><form method="dialog"><button class="button close-marker" aria-label="Закрити"><svg class="icon"><use href="#close-icon"/></svg></button></form></div>
     <p>Надрукуй мітку або відкрий її на іншому екрані. Наведи камеру так, щоб у кадрі були всі чотири кути.</p>
     <img src="marker.svg" alt="Квадратна чорно-біла мітка ArUco 42" width="260" height="260">
-    <button id="print-marker" class="button sound-button">Надрукувати мітку</button>
+    <div class="dialog-actions">
+      <button id="print-marker" class="button">Надрукувати</button>
+      <a class="button" href="marker.svg" download="hvylia-aruco-42.svg">Завантажити SVG</a>
+    </div>
+  </dialog>
+  <dialog id="help-dialog" aria-labelledby="help-title">
+    <div class="marker-head"><h2 id="help-title">Як користуватися</h2><form method="dialog"><button class="button close-marker" aria-label="Закрити"><svg class="icon"><use href="#close-icon"/></svg></button></form></div>
+    <ol>
+      <li>У режимі «Тон» зміни частоту, амплітуду чи форму й прослухай результат.</li>
+      <li>У режимі «Мікрофон» увімкни захоплення звуку. «Спектр» покаже, з яких частот він складається.</li>
+      <li>Щоб побачити сигнал у доповненій реальності, увімкни камеру й наведи її на надруковану мітку або мітку на іншому екрані.</li>
+    </ol>
+    <figure class="phone-link">
+      <img src="site-qr.svg" alt="QR-код сайту «Хвиля AR»" width="120" height="120">
+      <figcaption><a href="https://layyyzi.github.io/hvylia-ar/">Відкрити на смартфоні</a><br>Відскануй QR-код камерою телефона.</figcaption>
+    </figure>
   </dialog>
 </body>
 </html>

@@ -34,7 +34,8 @@ body {
   isolation: isolate;
   min-height: 100vh;
   margin: 0;
-  padding-top: clamp(12px, 1.6vw, 24px);
+  padding-top: max(env(safe-area-inset-top), clamp(12px, 1.6vw, 24px));
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   background:
     radial-gradient(ellipse at 85% 11%, #d4d9fb 0%, transparent 44%),
     radial-gradient(ellipse at 80% 75%, #9adace 0%, transparent 54%),
@@ -57,7 +58,7 @@ body::before {
 button, input { font: inherit; }
 button { color: inherit; cursor: pointer; }
 button:disabled { cursor: wait; }
-button:focus-visible, input:focus-visible, .shape-choice label:has(:focus-visible) span {
+button:focus-visible, input:focus-visible, a:focus-visible, .shape-choice label:has(:focus-visible) span {
   outline: 3px solid #437e2b;
   outline-offset: 3px;
 }
@@ -81,6 +82,8 @@ h1, h2, p { margin: 0; }
   padding: 8px 10px 8px 19px;
   border-radius: 999px;
 }
+.header-actions, .dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.button[href] { color: inherit; text-decoration: none; }
 .wordmark { display: flex; align-items: center; gap: 6px; font-size: 20px; font-weight: 800; letter-spacing: -.03em; }
 .wordmark > span:last-child { color: var(--green); }
 .brand-mark {
@@ -161,7 +164,7 @@ h2 { font-size: 1.15rem; font-weight: 800; letter-spacing: -.025em; }
   backdrop-filter: blur(9px);
 }
 .readout { position: absolute; z-index: 1; top: 15px; left: 15px; pointer-events: none; display: grid; gap: 1px; padding: 7px 11px; border-radius: 13px; }
-.readout > span { color: #c2ddda; font-size: .625rem; font-weight: 800; letter-spacing: .12em; }
+.readout > span { color: #c2ddda; font-size: .7rem; font-weight: 800; letter-spacing: .12em; }
 .readout strong { font-size: 1.4rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .readout small { color: #c6d9cd; font-size: .76rem; font-weight: 700; }
 .plot-foot { position: absolute; z-index: 1; inset: auto 15px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; pointer-events: none; }
@@ -169,7 +172,7 @@ h2 { font-size: 1.15rem; font-weight: 800; letter-spacing: -.025em; }
 .plot-foot i { width: 16px; height: 2px; display: block; background: var(--signal); }
 .plot-foot #reference-legend i { background: var(--reference); }
 .plot-foot .time { margin-left: auto; }
-.stage[data-mode="demo"] .plot-foot .time { display: none; }
+.plot-foot b { font-weight: inherit; }
 .target {
   position: absolute;
   inset: 50% auto auto 50%;
@@ -186,11 +189,27 @@ h2 { font-size: 1.15rem; font-weight: 800; letter-spacing: -.025em; }
   filter: drop-shadow(0 1px 2px #0a201c);
   pointer-events: none;
 }
-.scene-status { min-height: 49px; padding: 12px 19px; color: #daece7; font-size: .81rem; }
+.plot-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 12px 0; }
+.view-options { display: flex; gap: 2px; margin-inline-end: auto; }
+.plot-tools button {
+  min-height: 36px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: #e3f3eb;
+  font-size: .77rem;
+  font-weight: 800;
+}
+.plot-tools button:hover { background: #e5fff21f; }
+.plot-tools button[aria-pressed="true"] { border-color: #c5ffea5c; background: #d9fff223; color: #f4ffce; }
+.plot-tools button:focus-visible { outline-color: var(--acid); }
+.scene-status { min-height: 42px; padding: 8px 19px 10px; color: #daece7; font-size: .81rem; }
 .scene-status[data-state="locked"] { color: var(--signal); }
 .scene-status[data-state="error"] { color: #ffddbb; }
 .controls { align-self: start; padding: 19px 22px 22px; }
-.controls > h2 { margin-bottom: 16px; }
+.controls-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.controls-head .button { min-height: 40px; padding-inline: 11px; font-size: .77rem; }
 .parameter { padding: 13px 0 15px; margin: 0; border: 0; border-top: 1px solid var(--border); }
 .parameter-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .parameter label, .shapes legend, .compare { font-weight: 800; font-size: .87rem; }
@@ -206,6 +225,7 @@ h2 { font-size: 1.15rem; font-weight: 800; letter-spacing: -.025em; }
 }
 .frequencies, .shape-choice { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .frequencies { margin-top: 5px; }
+.sources { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 8px 0 11px; }
 .frequencies button, .shape-choice span {
   border: 1px solid #5e928044;
   background: linear-gradient(155deg, #ffffff8c, #e7fff150);
@@ -267,12 +287,36 @@ h2 { font-size: 1.15rem; font-weight: 800; letter-spacing: -.025em; }
 .sound-button:hover { background: linear-gradient(160deg, #f7ffd9, #dfff86 53%, #c2ed75); }
 .sound-button[aria-pressed="true"] { color: #ebf5e9; background: linear-gradient(155deg, #356f57, #264b42); }
 .audio-status { font-size: .8rem; margin-top: 8px; color: #813219; }
+#mic-status:not([data-state="error"]), .mic-note { color: var(--muted); }
+.wavelength, .measurements div { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--border); }
+.wavelength { padding: 8px 0 3px; }
+.wavelength span, .measurements dt { font-size: .82rem; font-weight: 800; }
+.wavelength small { display: block; color: var(--muted); font-size: .72rem; font-weight: 650; }
+.wavelength output, .measurements dd { margin: 0; color: #1e5a42; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.measurements { margin: 0; }
+.measurements div { min-height: 48px; }
+.mic-note { margin: 4px 0 10px; font-size: .75rem; }
 dialog { width: min(420px, 100% - 32px); max-height: calc(100dvh - 32px); padding: 22px; border-radius: 25px; color: var(--ink); background: linear-gradient(145deg, #fafffaf7, #e3f5edf2); }
 dialog::backdrop { background: #102d3480; }
 .marker-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .close-marker { padding: 0 12px; }
 dialog p { margin: 9px 0 15px; color: var(--muted); font-size: .9rem; }
 dialog img { display: block; margin: auto; width: min(100%, 260px); height: auto; border-radius: 14px; }
+.dialog-actions { justify-content: center; margin-top: 15px; }
+dialog ol { display: grid; gap: 8px; margin: 12px 0 16px; padding-inline-start: 20px; font-size: .9rem; }
+.phone-link { display: flex; align-items: center; gap: 14px; margin: 0; font-size: .85rem; }
+.phone-link img { flex: none; width: min(38%, 120px); margin: 0; border-radius: 6px; }
+.phone-link a { color: var(--green); font-weight: 800; text-underline-offset: .17em; }
+.instrument:fullscreen, .instrument.is-fullscreen {
+  width: 100%;
+  height: 100%;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border: 0;
+  border-radius: 0;
+}
+.instrument.is-fullscreen { position: fixed; z-index: 3; inset: 0; height: 100dvh; }
+.has-fullscreen { overflow: hidden; }
+.instrument:fullscreen .stage, .instrument.is-fullscreen .stage { min-height: 0; }
 
 @media (max-width: 1030px) {
   .masthead, main { width: calc(100% - 54px); }
@@ -282,6 +326,8 @@ dialog img { display: block; margin: auto; width: min(100%, 260px); height: auto
 @media (max-width: 760px) {
   .masthead, main { width: calc(100% - 32px); }
   .masthead { min-height: 58px; padding: 6px 6px 6px 11px; }
+  .header-actions { gap: 3px; }
+  .header-actions .button { gap: 4px; padding-inline: 8px; font-size: .75rem; }
   .lab { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .instrument, .controls { border-radius: 23px; }
   .stage { min-height: clamp(266px, 68vw, 390px); margin-inline: 6px; border-radius: 16px; }
@@ -291,6 +337,8 @@ dialog img { display: block; margin: auto; width: min(100%, 260px); height: auto
   .instrument-head h2 { font-size: .99rem; }
   .mode button { gap: 4px; min-height: 44px; padding: 0 8px; }
   .frequencies button, .parameter input[type="range"] { min-height: 44px; }
+  .plot-tools { padding-inline: 8px; }
+  .plot-tools button, .controls-head .button { min-height: 44px; }
   .scene-status { padding: 9px 12px; }
   .readout { left: 8px; top: 8px; }
   .plot-foot { inset: auto 8px 9px; gap: 5px; }
@@ -302,6 +350,9 @@ dialog img { display: block; margin: auto; width: min(100%, 260px); height: auto
 @media (max-width: 365px) {
   .mode button .icon { display: none; }
   .plot-foot span { padding-inline: 4px; }
+  .plot-tools button { padding-inline: 6px; }
+  .brand-mark { margin-right: 0; }
+  .header-actions .icon { display: none; }
 }
 /* Keep the desktop laboratory visible on shorter laptop displays. */
 @media screen and (min-width: 761px) and (max-height: 850px) {
@@ -312,10 +363,10 @@ dialog img { display: block; margin: auto; width: min(100%, 260px); height: auto
   .intro p { margin-top: 6px; font-size: 1rem; }
   .lab { gap: 14px; padding-bottom: 12px; }
   .instrument-head { min-height: 56px; padding-block: 6px; }
-  .stage { min-height: clamp(220px, calc(100dvh - 300px), 409px); }
+  .stage { min-height: clamp(220px, calc(100dvh - 330px), 409px); }
   .scene-status { min-height: 40px; padding-block: 8px; }
   .controls { padding-block: 13px; }
-  .controls > h2 { margin-bottom: 8px; }
+  .controls-head .button { min-height: 32px; }
   .parameter { padding-block: 7px 8px; }
   .parameter input[type="range"] { height: 26px; margin-top: 2px; }
   .frequencies { margin-top: 3px; }
@@ -328,7 +379,7 @@ dialog img { display: block; margin: auto; width: min(100%, 260px); height: auto
 @media screen and (min-width: 761px) and (max-height: 650px) {
   .intro { padding-block: 10px; }
   h1 { font-size: clamp(2rem, 3.6vw, 2.75rem); }
-  .stage { min-height: clamp(180px, calc(100dvh - 270px), 340px); }
+  .stage { min-height: clamp(180px, calc(100dvh - 300px), 340px); }
   .controls { padding-block: 10px; }
   .parameter { padding-block: 5px; }
   .shape-choice span { min-height: 44px; }
@@ -337,7 +388,7 @@ dialog img { display: block; margin: auto; width: min(100%, 260px); height: auto
 @media print {
   @page { margin: 15mm; }
   body { padding: 0; background: white; color: black; }
-  body::before, body > :not(dialog), dialog button { display: none !important; }
+  body::before, body > :not(#marker-dialog), #marker-dialog .dialog-actions, #marker-dialog button { display: none !important; }
   dialog[open] { display: block; position: static; width: auto; max-height: none; margin: 0; padding: 0; border: none; background: white; color: black; box-shadow: none; backdrop-filter: none; }
   dialog::backdrop { display: none; }
   dialog img { width: 115mm; }

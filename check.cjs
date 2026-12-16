@@ -5,7 +5,7 @@ const { join } = require("node:path");
 const { createContext, runInContext } = require("node:vm");
 
 const context = createContext({ assert });
-for (const file of ["vendor/cv.js", "vendor/aruco.js", "vendor/svd.js", "vendor/posit1.js", "scene.js"]) {
+for (const file of ["vendor/cv.js", "vendor/aruco.js", "vendor/svd.js", "vendor/posit1.js", "scene.js", "acoustics.js"]) {
   runInContext(readFileSync(join(__dirname, file), "utf8"), context);
 }
 context.markerFile = readFileSync(join(__dirname, "marker.svg"), "utf8").trim();
@@ -80,6 +80,12 @@ runInContext(`
 
   const origin = [{ x: -50, y: 50 }, { x: 50, y: 50 }, { x: 50, y: -50 }, { x: -50, y: -50 }];
   const shift = (x) => origin.map((point) => ({ x: point.x + x, y: point.y }));
+  const first = confirmMarker(null, origin, 0);
+  assert.equal(first.confirmed, false, "Один кадр ще не фіксує мітку");
+  assert.equal(confirmMarker(first, shift(4), 48).confirmed, true);
+  assert.equal(confirmMarker(first, shift(100), 48).confirmed, false, "Раптовий стрибок потребує другого кадру");
+  assert.equal(confirmMarker(first, origin, 170).confirmed, false);
+  assert.equal(confirmMarker(first, origin.map(({ x, y }) => ({ x: x / 10, y: y / 10 })), 48), null);
   const mockEstimator = { pose: (points) => ({ bestError: 0, bestRotation: flat,
     bestTranslation: [(points[0].x + 50) / 100, 0, 3] }) };
   const tracker = new MarkerTracker();
@@ -114,4 +120,56 @@ runInContext(`
   assert.equal(waveValue("square", Math.PI * 1.5), -1);
 `, context);
 
-console.log("OK: мітка, поворот, прив’язка, порожній кадр і форми сигналу");
+runInContext(`
+  assert.deepEqual(sanitizeSettings(null), DEFAULT_SETTINGS);
+  const restored = sanitizeSettings({ frequency: 2000, amplitude: "33", shape: "other", reference: true,
+    source: "mic", view: "spectrum", camera: true, playing: true });
+  assert.deepEqual(restored, { frequency: 880, amplitude: 65, shape: "sine", reference: true,
+    source: "mic", view: "spectrum" });
+  assert.ok(Math.abs(wavelength(440) - 0.78) < 0.001);
+  assert.equal(wavelength(220), 2 * wavelength(440));
+
+  const wave = new Float32Array(4096);
+  const fft = new Float32Array(2048).fill(-Infinity);
+  const sampleRate = 48000;
+  assert.deepEqual(measureAudio(wave, fft, sampleRate), { frequency: null, peak: 0, level: -Infinity });
+  const captured = new Float32Array(385);
+  captureWave(wave, sampleRate, captured);
+  assert.ok(captured.every((sample) => sample === 0));
+  wave[wave.length - 10] = 0.9;
+  assert.ok(Math.abs(measureAudio(wave, fft, sampleRate).peak - 0.9) < 0.001, "Короткий імпульс дає піковий рівень");
+  assert.equal(measureAudio(wave, fft, sampleRate).frequency, null);
+
+  const hz = 440;
+  const amplitude = 0.5;
+  for (let i = 0; i < wave.length; i++) wave[i] = amplitude * Math.sin(TAU * hz * i / sampleRate);
+  const peakBin = hz / (sampleRate / wave.length);
+  const center = Math.round(peakBin);
+  for (let i = center - 2; i <= center + 2; i++) fft[i] = -20 - 4 * (i - peakBin) ** 2;
+  fft[1] = -1;
+  const results = measureAudio(wave, fft, sampleRate);
+  assert.ok(Math.abs(results.frequency - hz) < 0.01, "Інтерполяція піка та ігнорування частот нижче 40 Гц");
+  assert.ok(Math.abs(results.peak - amplitude) < 0.001);
+  assert.ok(Math.abs(results.level - 20 * Math.log10(amplitude / Math.sqrt(2))) < 0.1);
+  captureWave(wave, sampleRate, captured);
+  assert.ok(captured.every((value) => Math.abs(value) <= amplitude));
+  assert.ok(captured[0] >= 0 && captured[0] < 0.05);
+
+  const bins = new Float32Array(SPECTRUM_SIZE);
+  const maxHz = sampleRate / 2;
+  microphoneSpectrum(fft, sampleRate, bins);
+  assert.ok(bins[spectrumIndex(center * sampleRate / wave.length, maxHz, bins.length)] > -8);
+  const fundamental = spectrumIndex(hz, maxHz, bins.length);
+  const third = spectrumIndex(hz * 3, maxHz, bins.length);
+  toneSpectrum({ frequency: hz, amplitude, shape: "sine" }, maxHz, bins);
+  assert.ok(Math.abs(bins[fundamental] - 20 * Math.log10(amplitude)) < 0.01);
+  assert.equal(bins.filter((value) => value > SPECTRUM_FLOOR).length, 1);
+  toneSpectrum({ frequency: hz, amplitude, shape: "triangle" }, maxHz, bins);
+  const triangleThird = bins[third];
+  toneSpectrum({ frequency: hz, amplitude, shape: "square" }, maxHz, bins);
+  assert.ok(bins[third] > triangleThird && bins[third] < bins[fundamental]);
+  toneSpectrum({ frequency: hz, amplitude: 0, shape: "square" }, maxHz, bins);
+  assert.ok(bins.every((value) => value === SPECTRUM_FLOOR));
+`, context);
+
+console.log("OK: AR-мітка і стабілізація, форми хвиль, налаштування, довжина хвилі, FFT та рівні сигналу");

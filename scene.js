@@ -35,7 +35,7 @@ function estimateMarkerPose(estimator, corners, previous) {
   }));
   // POSIT додає похибки чотирьох кутів. Допуск має зростати разом із розміром мітки в кадрі.
   const tolerance = Math.max(7, shortestSide * 0.12);
-  const usable = (error, translation) => error >= 0 && error <= tolerance && translation[2] > 0;
+  const usable = (error, translation) => error >= 0 && error <= tolerance && translation?.[2] > 0;
   const best = usable(pose.bestError, pose.bestTranslation);
   const alternative = usable(pose.alternativeError, pose.alternativeTranslation);
   if (alternative && (!best || (previous && Math.abs(pose.bestError - pose.alternativeError) <= 3))) {
@@ -47,6 +47,18 @@ function estimateMarkerPose(estimator, corners, previous) {
     }
   }
   return best ? pose : null;
+}
+
+function confirmMarker(previous, corners, timestamp) {
+  const sides = corners.map((point, i) => {
+    const next = corners[(i + 1) % corners.length];
+    return Math.hypot(point.x - next.x, point.y - next.y);
+  });
+  if (Math.min(...sides) < 13) return null;
+  const limit = Math.max(18, Math.max(...sides) * 0.65);
+  const close = previous && timestamp - previous.timestamp <= 150 && corners.every((point, i) =>
+    Math.hypot(point.x - previous.corners[i].x, point.y - previous.corners[i].y) <= limit);
+  return { corners, timestamp, confirmed: Boolean(close) };
 }
 
 function rotationQuaternion([[a, b, c], [d, e, f], [g, h, i]]) {
@@ -113,7 +125,7 @@ class MarkerTracker {
       Math.hypot(point.x - this.corners[i].x, point.y - this.corners[i].y)));
     // Малий рух фільтруємо сильніше. Великі зміщення мають швидко наздоганяти мітку.
     const movement = Math.max(0, Math.min(1, (distance - 3) / 26));
-    const easing = 1 - Math.exp(-dt / (125 - 87 * movement));
+    const easing = 1 - Math.exp(-dt / (145 - 107 * movement));
     this.corners = this.targetCorners.map((point, i) => ({
       x: this.corners[i].x + (point.x - this.corners[i].x) * easing,
       y: this.corners[i].y + (point.y - this.corners[i].y) * easing
@@ -128,7 +140,7 @@ class MarkerTracker {
       this.rotation ??= this.targetRotation;
       // Кватерніони q і -q задають один поворот. Вибираємо короткий напрям інтерполяції.
       const dot = this.rotation.reduce((sum, value, i) => sum + value * this.targetRotation[i], 0);
-      const turn = 1 - Math.exp(-dt / (145 - 85 * movement));
+      const turn = 1 - Math.exp(-dt / (170 - 110 * movement));
       const next = this.rotation.map((value, i) =>
         value + ((dot < 0 ? -1 : 1) * this.targetRotation[i] - value) * turn);
       const length = Math.hypot(...next);
@@ -185,7 +197,7 @@ function cameraProjection(pose, focalLength, imageWidth, imageHeight, frame) {
   };
 }
 
-function drawWaveScene(ctx, project, { frequency, amplitude, shape, reference }, elapsed, cameraMode) {
+function drawWaveScene(ctx, project, { frequency, amplitude, shape, reference }, elapsed, cameraMode, samples) {
   function trace(points) {
     ctx.beginPath();
     let first = true;
@@ -234,20 +246,21 @@ function drawWaveScene(ctx, project, { frequency, amplitude, shape, reference },
   line([[left, front, 0], [left, front, -1.02]], "#d5e7d678");
   ctx.setLineDash([]);
 
-  function wave(y, hz, level, type) {
+  function wave(y, hz, level, type, captured) {
     const points = [];
     const travel = elapsed * 0.0000016;
-    for (let i = 0; i <= 192; i++) {
-      const fraction = i / 192;
+    const segments = captured ? captured.length - 1 : 192;
+    for (let i = 0; i <= segments; i++) {
+      const fraction = i / segments;
       const phase = TAU * hz * (fraction * TIME_WINDOW - travel);
-      const z = WAVE_CENTER - 0.48 * level * waveValue(type, phase);
+      const z = WAVE_CENTER - 0.48 * (captured ? captured[i] : level * waveValue(type, phase));
       points.push([left + fraction * (right - left), y, z]);
     }
     return points;
   }
 
-  const frontWave = wave(front, frequency, amplitude, shape);
-  const backWave = wave(back, frequency, amplitude, shape);
+  const frontWave = wave(front, frequency, amplitude, shape, samples);
+  const backWave = frontWave.map(([x, , z]) => [x, back, z]);
   trace(backWave.concat(frontWave.slice().reverse()));
   ctx.closePath();
   ctx.fillStyle = "#b5e77838";
@@ -271,7 +284,90 @@ function drawWaveScene(ctx, project, { frequency, amplitude, shape, reference },
     ctx.textAlign = "center";
     for (let i = 0; i <= 4; i++) {
       const [x, y] = project([left + i * (right - left) / 4, front - 0.15, 0]);
-      ctx.fillText(i === 4 ? "8 мс" : String(i * 2), x, y + 10);
+      const milliseconds = i * (samples ? 8 : 2);
+      ctx.fillText(i === 4 ? `${milliseconds} мс` : String(milliseconds), x, y + 10);
+    }
+  }
+  ctx.restore();
+}
+
+function drawFlatPlot(ctx, project, { signal, elapsed, samples, bins, maxHz, cameraMode }) {
+  function path(points) {
+    ctx.beginPath();
+    for (const [i, point] of points.entries()) {
+      const [x, y] = project(point);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+  }
+  function line(points, color, width = 1) {
+    path(points);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+  function label(text, x, y, align = "center") {
+    ctx.textAlign = align;
+    ctx.fillText(text, x, y);
+  }
+
+  ctx.save();
+  ctx.lineJoin = "round";
+  path([[0, 0], [1, 0], [1, 1], [0, 1]]);
+  ctx.closePath();
+  ctx.fillStyle = cameraMode ? "#113a31cf" : "#20433c";
+  ctx.fill();
+  ctx.strokeStyle = "#80aa93";
+  ctx.stroke();
+
+  ctx.fillStyle = "#d1e7da";
+  ctx.font = "700 11px Manrope, sans-serif";
+  for (let i = 0; i <= 4; i++) {
+    const fraction = i / 4;
+    line([[0, fraction], [1, fraction]], "#b3d4bf57");
+    if (!cameraMode) {
+      const [x, y] = project([0, fraction]);
+      label(bins ? `${Math.round(SPECTRUM_FLOOR * fraction)}` : `${1 - 2 * fraction}`, x - 7, y + 4, "right");
+    }
+  }
+
+  const ticks = bins ? [100, 1000, 10000].filter((hz) => hz < maxHz) : [0, 0.25, 0.5, 0.75, 1];
+  for (const tick of ticks) {
+    const x = bins ? spectrumPosition(tick, maxHz) : tick;
+    line([[x, 0], [x, 1]], "#b3d4bf57");
+    if (!cameraMode) {
+      const [left, bottom] = project([x, 1]);
+      const name = bins ? (tick < 1000 ? `${tick} Гц` : `${tick / 1000} кГц`)
+        : `${tick * (samples ? 32 : 8)}${tick === 1 ? " мс" : ""}`;
+      label(name, left, bottom + 16);
+    }
+  }
+
+  if (bins) {
+    ctx.beginPath();
+    for (let i = 0; i < bins.length; i++) {
+      if (bins[i] <= SPECTRUM_FLOOR) continue;
+      const x = (i + 0.5) / bins.length;
+      ctx.moveTo(...project([x, 1]));
+      ctx.lineTo(...project([x, Math.max(0, bins[i] / SPECTRUM_FLOOR)]));
+    }
+    ctx.strokeStyle = "#defa85";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  } else {
+    function trace(level, frequency, shape, captured) {
+      const count = captured?.length || 193;
+      return Array.from({ length: count }, (_, i) => {
+        const x = i / (count - 1);
+        const phase = TAU * frequency * (x * TIME_WINDOW - elapsed * 0.0000016);
+        const amplitude = captured ? captured[i] : level * waveValue(shape, phase);
+        return [x, (1 - Math.max(-1, Math.min(1, amplitude))) / 2];
+      });
+    }
+    line(trace(signal.amplitude, signal.frequency, signal.shape, samples), "#defa85", 2.5);
+    if (signal.reference) {
+      ctx.setLineDash([6, 4]);
+      line(trace(0.65, 440, "sine"), "#a6dcec", 1.8);
     }
   }
   ctx.restore();

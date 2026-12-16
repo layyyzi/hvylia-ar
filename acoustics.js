@@ -1,0 +1,101 @@
+"use strict";
+
+const SOUND_SPEED = 343;
+const MIC_WINDOW = 0.032;
+const MIN_SPECTRUM_HZ = 40;
+const SPECTRUM_FLOOR = -90;
+const SPECTRUM_SIZE = 128;
+const SPECTRUM_GAIN = 20 * Math.log10(2 / 0.42); // Однобічний спектр і поправка вікна Блекмана.
+const DEFAULT_SETTINGS = Object.freeze({
+  frequency: 440, amplitude: 65, shape: "sine", reference: false,
+  source: "tone", view: "3d"
+});
+
+function sanitizeSettings(data) {
+  const saved = data && typeof data === "object" ? data : {};
+  const setting = (value, min, max, fallback) => Number.isFinite(value)
+    ? Math.round(Math.min(max, Math.max(min, value))) : fallback;
+  return {
+    frequency: setting(saved.frequency, 110, 880, DEFAULT_SETTINGS.frequency),
+    amplitude: setting(saved.amplitude, 0, 100, DEFAULT_SETTINGS.amplitude),
+    shape: ["sine", "triangle", "square"].includes(saved.shape) ? saved.shape : DEFAULT_SETTINGS.shape,
+    reference: saved.reference === true,
+    source: saved.source === "mic" ? "mic" : DEFAULT_SETTINGS.source,
+    view: ["2d", "3d", "spectrum"].includes(saved.view) ? saved.view : DEFAULT_SETTINGS.view
+  };
+}
+
+function wavelength(frequency) {
+  return SOUND_SPEED / frequency;
+}
+
+function measureAudio(samples, bins, sampleRate) {
+  let sumSquares = 0;
+  let peak = 0;
+  for (const value of samples) {
+    sumSquares += value * value;
+    peak = Math.max(peak, Math.abs(value));
+  }
+  const rms = Math.sqrt(sumSquares / samples.length);
+  const binWidth = sampleRate / samples.length;
+  let strongest = 0;
+  let frequency = null;
+  if (rms >= 0.002) {
+    for (let i = Math.ceil(MIN_SPECTRUM_HZ / binWidth); i < bins.length; i++) {
+      if (!strongest || bins[i] > bins[strongest]) strongest = i;
+    }
+    if (strongest && bins[strongest] > -85) {
+      const left = bins[strongest - 1];
+      const center = bins[strongest];
+      const right = bins[strongest + 1];
+      const curvature = left - 2 * center + right;
+      const offset = Number.isFinite(curvature) && curvature < 0 ? 0.5 * (left - right) / curvature : 0;
+      frequency = (strongest + Math.max(-0.5, Math.min(0.5, offset))) * binWidth;
+    }
+  }
+  return { frequency, peak: Math.min(1, peak), level: 20 * Math.log10(rms) };
+}
+
+function captureWave(samples, sampleRate, output) {
+  const length = Math.min(samples.length, Math.round(MIC_WINDOW * sampleRate));
+  let start = samples.length - length;
+  const earliest = Math.max(1, start - Math.round(0.008 * sampleRate));
+  for (let i = start; i >= earliest; i--) {
+    if (samples[i - 1] <= 0 && samples[i] > 0) {
+      start = i;
+      break;
+    }
+  }
+  for (let i = 0; i < output.length; i++) {
+    output[i] = samples[start + Math.round(i * (length - 1) / (output.length - 1))];
+  }
+}
+
+function spectrumPosition(hz, maxHz) {
+  return Math.log(hz / MIN_SPECTRUM_HZ) / Math.log(maxHz / MIN_SPECTRUM_HZ);
+}
+
+function spectrumIndex(hz, maxHz, length) {
+  return Math.min(length - 1, Math.floor(spectrumPosition(hz, maxHz) * length));
+}
+
+function microphoneSpectrum(bins, sampleRate, output) {
+  output.fill(SPECTRUM_FLOOR);
+  const maxHz = sampleRate / 2;
+  const step = maxHz / bins.length;
+  for (let i = Math.ceil(MIN_SPECTRUM_HZ / step); i < bins.length; i++) {
+    const index = spectrumIndex(i * step, maxHz, output.length);
+    output[index] = Math.max(output[index], bins[i] + SPECTRUM_GAIN);
+  }
+}
+
+function toneSpectrum({ frequency, amplitude, shape }, maxHz, output) {
+  output.fill(SPECTRUM_FLOOR);
+  for (let harmonic = 1; frequency * harmonic < maxHz; harmonic += 2) {
+    const level = shape === "square" ? 4 / (Math.PI * harmonic)
+      : shape === "triangle" ? 8 / (Math.PI * Math.PI * harmonic ** 2) : 1;
+    const index = spectrumIndex(frequency * harmonic, maxHz, output.length);
+    output[index] = Math.max(output[index], 20 * Math.log10(amplitude * level));
+    if (shape === "sine") break;
+  }
+}

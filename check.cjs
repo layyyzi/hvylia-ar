@@ -157,8 +157,11 @@ runInContext(`
 
   const quiet = Float32Array.of(0.004, -0.004, 0.004, -0.004);
   const quietVisual = scaleMicrophoneWave(quiet, 0, 0.034);
-  assert.equal(quietVisual.gain, 24);
-  assert.ok(Math.max(...quiet) > 0.09, "Слабкий сигнал видно без зміни показів мікрофона");
+  assert.equal(quietVisual.gain, 14);
+  assert.ok(Math.max(...quiet) > 0.05, "Слабкий сигнал видно на графіку");
+  const background = Float32Array.of(0.03, -0.03);
+  scaleMicrophoneWave(background, 0, 0.034);
+  assert.ok(Math.abs(Math.max(...background) - 0.42) < 0.001, "Пік 3% займає близько 42% шкали графіка");
   const silence = new Float32Array(4);
   assert.equal(scaleMicrophoneWave(silence, quietVisual.peak, 0.034).gain, 1);
   assert.ok(silence.every((value) => value === 0));

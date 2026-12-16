@@ -78,7 +78,7 @@ function scaleMicrophoneWave(samples, previousPeak, seconds) {
   let peak = 0;
   for (const value of samples) peak = Math.max(peak, Math.abs(value - mean));
   const heldPeak = Math.max(peak, previousPeak * Math.exp(-seconds / 0.35));
-  const gain = peak < 0.0004 ? 1 : Math.max(1, Math.min(24, 0.72 / heldPeak));
+  const gain = peak < 0.0004 ? 1 : Math.max(1, Math.min(14, 0.72 / heldPeak));
   for (let i = 0; i < samples.length; i++) {
     samples[i] = Math.max(-1, Math.min(1, (samples[i] - mean) * gain));
   }

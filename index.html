@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#e6f3ee">
   <title>Хвиля AR — лабораторія звуку</title>
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=6">
   <script src="vendor/cv.js" defer></script>
   <script src="vendor/aruco.js" defer></script>
   <script src="vendor/svd.js" defer></script>
   <script src="vendor/posit1.js" defer></script>
   <script src="scene.js?v=3" defer></script>
-  <script src="acoustics.js?v=5" defer></script>
-  <script src="app.js?v=5" defer></script>
+  <script src="acoustics.js?v=6" defer></script>
+  <script src="app.js?v=6" defer></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -115,12 +115,13 @@
         <div id="mic-controls" hidden>
           <button id="mic" class="button sound-button" aria-pressed="false">Увімкнути мікрофон</button>
           <p id="mic-status" class="audio-status" role="status" data-state="idle">Скажи щось або плесни. Звук обробляється локально.</p>
+          <button id="mic-calibrate" class="button" hidden>Врахувати фон знову</button>
           <dl class="measurements">
             <div><dt>Домінантна частота</dt><dd id="dominant">—</dd></div>
             <div><dt>Пікова амплітуда</dt><dd id="peak">—</dd></div>
             <div><dt>Рівень сигналу (RMS)</dt><dd id="level">—</dd></div>
           </dl>
-          <p class="mic-note">% від цифрового максимуму, дБFS — цифровий рівень.</p>
+          <p class="mic-note">Амплітуда й рівень сигналу включають фоновий шум.</p>
         </div>
       </section>
     </div>
@@ -140,7 +141,7 @@
     <ol>
       <li>У режимі «Тон» зміни частоту, амплітуду чи форму й прослухай результат.</li>
       <li>«Спектр» показує рівень кожної частоти. Синус 440 Гц дає один пік, а мікрофон показує, як частоти голосу й музики змінюються з часом.</li>
-      <li>Після ввімкнення мікрофона помовчи пів секунди, щоб визначився фон. Хвиля лишається рівною, доки звук не перевищить рівень фону. Позначка «Сигнал ×N» показує масштаб кривої. Спектр і рівень сигналу показують звук, який уловив мікрофон.</li>
+      <li>Після ввімкнення мікрофона помовчи секунду, щоб визначився фон. Коли чути лише фон, хвиля рівна, а спектр без стовпчиків. Якщо фон змінився, натисни «Врахувати фон знову». Позначка «Сигнал ×N» показує масштаб кривої.</li>
       <li>Щоб побачити сигнал у доповненій реальності, увімкни камеру й наведи її на надруковану мітку або мітку на іншому екрані.</li>
     </ol>
     <figure class="phone-link">

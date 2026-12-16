@@ -40,7 +40,7 @@ function measureAudio(samples, bins, sampleRate) {
   const binWidth = sampleRate / samples.length;
   let strongest = 0;
   let frequency = null;
-  if (rms >= 0.002) {
+  if (bins && rms >= 0.002) {
     for (let i = Math.ceil(MIN_SPECTRUM_HZ / binWidth); i < bins.length; i++) {
       if (!strongest || bins[i] > bins[strongest]) strongest = i;
     }
@@ -71,23 +71,29 @@ function captureWave(samples, sampleRate, output) {
   }
 }
 
+function newMicrophoneGate() {
+  return { calibration: [], elapsed: 0, floor: 0, frames: 0, hold: 0 };
+}
+
 function updateMicrophoneGate(gate, rms, peak, seconds) {
   const dt = Math.min(seconds, 0.06);
   if (gate.calibration) {
-    gate.calibration.push(rms);
+    // Нульові буфери під час запуску пристрою не мають занижувати оцінку фону.
+    if (rms >= 0.0007) gate.calibration.push(rms);
     gate.elapsed += dt;
-    if (gate.elapsed < 0.5) return peak >= 0.09;
+    if (gate.elapsed < 1) return false;
     const levels = gate.calibration.sort((a, b) => a - b);
-    gate.floor = Math.min(0.025, Math.max(0.0007, levels[Math.floor(levels.length / 3)]));
+    const background = levels.length >= 8 ? levels[Math.floor(levels.length * 0.75)] : 0.0007;
+    gate.floor = Math.min(0.03, Math.max(0.0007, background));
     gate.calibration = null;
   }
-  const threshold = gate.floor * (gate.hold > 0 ? 1.25 : 1.65);
-  gate.frames = rms > threshold ? gate.frames + 1 : 0;
-  if (gate.frames >= 2 || peak >= Math.max(0.025, gate.floor * 4.5)) gate.hold = 0.13;
+  const threshold = gate.floor * (gate.hold > 0 ? 1.25 : 1.7);
+  gate.frames = rms > threshold ? Math.min(gate.frames + 1, 3) : 0;
+  if (gate.frames >= 3 || peak >= Math.max(0.065, gate.floor * 6)) gate.hold = 0.13;
   else gate.hold = Math.max(0, gate.hold - dt);
   if (!gate.hold) {
     const rate = rms < gate.floor ? 0.45 : 2.5;
-    gate.floor = Math.max(0.0007, Math.min(0.025, gate.floor + (rms - gate.floor) * (1 - Math.exp(-dt / rate))));
+    gate.floor = Math.max(0.0007, Math.min(0.03, gate.floor + (rms - gate.floor) * (1 - Math.exp(-dt / rate))));
   }
   return gate.hold > 0;
 }

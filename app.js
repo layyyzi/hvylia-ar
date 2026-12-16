@@ -328,12 +328,16 @@ function micStatus(state, text) {
 function syncMicrophone(current) {
   if (mic !== current || !current.analyser) return;
   if (current.track.muted || current.context.state !== "running") {
+    current.active = false;
     samples.fill(0);
     bins.fill(SPECTRUM_FLOOR);
+    el("mic-calibrate").hidden = true;
+    el("plot-label").textContent = microphoneLabel();
     showMeasurements(null);
     micStatus("error", "Звук перервано. Вимкни мікрофон і ввімкни його ще раз.");
   } else {
-    if (current.gate.calibration) micStatus("calibrating", "Помовчи пів секунди, поки визначається фоновий шум.");
+    el("mic-calibrate").hidden = false;
+    if (current.gate.calibration) micStatus("calibrating", "Помовчи секунду, поки визначається фоновий шум.");
     else micStatus("active", "Мікрофон активний. Сигнал обробляється локально.");
   }
   invalidate();
@@ -358,9 +362,12 @@ function stopMicrophone(message) {
   current?.analyser?.disconnect();
   current?.silent?.disconnect();
   closeAudio(current?.context);
+  el("mic-calibrate").hidden = true;
   samples.fill(0);
-  if (settings.source === "mic") bins.fill(SPECTRUM_FLOOR);
-  if (settings.source === "mic" && settings.view !== "spectrum") el("plot-label").textContent = "Сигнал";
+  if (settings.source === "mic") {
+    bins.fill(SPECTRUM_FLOOR);
+    el("plot-label").textContent = microphoneLabel();
+  }
   lastRead = lastMetrics = -Infinity;
   showMeasurements(null);
   pressed("mic", false);
@@ -416,7 +423,7 @@ async function toggleMicrophone() {
     current.bands = spectrumBands(current.fft.length, current.sampleRate, bins.length);
     current.visualPeak = 0;
     current.gain = 1;
-    current.gate = { calibration: [], elapsed: 0, floor: 0, frames: 0, hold: 0 };
+    current.gate = newMicrophoneGate();
     current.active = false;
     current.silent = current.context.createGain();
     current.silent.gain.value = 0;
@@ -437,31 +444,35 @@ function readMicrophone(timestamp) {
   const seconds = (timestamp - lastRead) / 1000;
   lastRead = timestamp;
   const { analyser, wave, fft, sampleRate, bands } = mic;
-  const updateMetrics = timestamp - lastMetrics >= 150;
   analyser.getFloatTimeDomainData(wave);
   captureWave(wave, sampleRate, samples);
   const visual = scaleMicrophoneWave(samples, mic.visualPeak, seconds, mic.gate);
+  const changed = mic.active !== visual.active;
+  const updateMetrics = changed || timestamp - lastMetrics >= 150;
   mic.visualPeak = visual.peak;
   mic.gain = visual.gain;
   mic.active = visual.active;
   if (!mic.gate.calibration && el("mic-status").dataset.state === "calibrating") {
     micStatus("active", "Мікрофон активний. Сигнал обробляється локально.");
   }
-  if (updateMetrics || settings.view === "spectrum") {
+  if (visual.active && (updateMetrics || settings.view === "spectrum")) {
     analyser.getFloatFrequencyData(fft);
     microphoneSpectrum(fft, bands, bins);
+  } else if (!visual.active && changed) {
+    bins.fill(SPECTRUM_FLOOR);
   }
   if (updateMetrics) {
     lastMetrics = timestamp;
-    const data = measureAudio(wave, fft, sampleRate);
-    if (!visual.active) data.frequency = null;
+    const data = measureAudio(wave, visual.active ? fft : null, sampleRate);
     showMeasurements(data);
-    if (settings.view !== "spectrum") el("plot-label").textContent = microphoneLabel();
+    const label = microphoneLabel();
+    if (el("plot-label").textContent !== label) el("plot-label").textContent = label;
   }
 }
 
 function microphoneLabel() {
   if (mic?.analyser && !mic.active) return mic.gate.calibration ? "Визначаю фон" : "Фоновий шум";
+  if (settings.view === "spectrum") return "FFT";
   const gain = Math.round(mic?.gain || 1);
   return gain > 1 ? `Сигнал ×${gain}` : "Сигнал";
 }
@@ -498,7 +509,7 @@ function updateControls() {
   el("frequency").setAttribute("aria-valuetext", `${frequency} герц`);
   el("amplitude").setAttribute("aria-valuetext", `${amplitude} відсотків`);
   el("reference-legend").hidden = !reference || live || spectrum;
-  el("plot-label").textContent = spectrum ? (live ? "FFT" : "Гармоніки тону") : live ? microphoneLabel() : "Сигнал";
+  el("plot-label").textContent = live ? microphoneLabel() : spectrum ? "Гармоніки тону" : "Сигнал";
   el("plot-scale").textContent = spectrum ? "дБFS · лог. шкала" : `Вікно ${live ? 32 : 8} мс`;
   canvas.setAttribute("aria-label", spectrum ? "Частотний спектр сигналу" : `Звукова хвиля у ${view.toUpperCase()}`);
   pressed("source-tone", !live);
@@ -610,6 +621,16 @@ el("source-tone").addEventListener("click", () => selectSource("tone"));
 el("source-mic").addEventListener("click", () => selectSource("mic"));
 el("sound").addEventListener("click", toggleTone);
 el("mic").addEventListener("click", toggleMicrophone);
+el("mic-calibrate").addEventListener("click", () => {
+  if (!mic?.analyser) return;
+  mic.gate = newMicrophoneGate();
+  mic.active = false;
+  lastMetrics = -Infinity;
+  samples.fill(0);
+  bins.fill(SPECTRUM_FLOOR);
+  syncMicrophone(mic);
+  setPaused(false);
+});
 el("pause").addEventListener("click", () => setPaused(!paused));
 el("fullscreen").addEventListener("click", toggleFullscreen);
 el("reset").addEventListener("click", () => {

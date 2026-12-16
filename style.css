@@ -299,6 +299,7 @@ h2 { font-size: 1.15rem; font-weight: 800; letter-spacing: -.025em; }
 .sound-button[aria-pressed="true"] { color: #ebf5e9; background: linear-gradient(155deg, #356f57, #264b42); }
 .audio-status { font-size: .8rem; margin-top: 8px; color: #813219; }
 #mic-status:not([data-state="error"]), .mic-note { color: var(--muted); }
+#mic-calibrate { min-height: 36px; margin-top: 7px; padding-inline: 11px; font-size: .76rem; }
 .wavelength, .measurements div { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--border); }
 .wavelength { padding: 8px 0 3px; }
 .wavelength span, .measurements dt { font-size: .82rem; font-weight: 800; }

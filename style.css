@@ -141,8 +141,10 @@ h2 { font-size: 1.15rem; font-weight: 800; letter-spacing: -.025em; }
   margin: 0 9px;
   border: 1px solid #c7ffed40;
   border-radius: 18px;
+  background: var(--screen);
 }
-.stage canvas { position: absolute; width: 100%; height: 100%; display: block; }
+.stage canvas, .stage video { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.stage video { object-fit: contain; pointer-events: none; }
 .stage[data-mode="demo"]::after {
   content: "";
   position: absolute;
@@ -287,10 +289,15 @@ dialog img { display: block; margin: auto; width: min(100%, 260px); height: auto
   .intro p { margin-top: 8px; }
   .instrument-head { padding: 8px 12px; min-height: 58px; }
   .instrument-head h2 { font-size: .99rem; }
-  .mode button { gap: 4px; min-height: 37px; padding: 0 7px; }
+  .mode button { gap: 4px; min-height: 44px; padding: 0 8px; }
+  .frequencies button, .parameter input[type="range"] { min-height: 44px; }
   .scene-status { padding: 9px 12px; }
   .readout { left: 8px; top: 8px; }
   .plot-foot { inset: auto 8px 9px; gap: 5px; }
+}
+@media (min-width: 600px) and (max-width: 760px) and (orientation: landscape) {
+  .lab { grid-template-columns: minmax(0, 1fr) minmax(255px, 40%); }
+  .stage { min-height: 225px; }
 }
 @media (max-width: 365px) {
   .mode button .icon { display: none; }

@@ -24,6 +24,7 @@ let audio;
 let oscillator;
 let gain;
 let playing = false;
+let audioRequest = 0;
 
 function status(state, message) {
   const caption = el("scene-status");
@@ -37,6 +38,7 @@ function status(state, message) {
 function setMode(nextMode) {
   mode = nextMode;
   stage.dataset.mode = nextMode;
+  video.hidden = nextMode !== "camera";
   el("demo").setAttribute("aria-pressed", String(nextMode === "demo"));
   el("camera").setAttribute("aria-pressed", String(nextMode === "camera"));
 }
@@ -126,9 +128,13 @@ function drawCamera(width, height, timestamp, elapsed) {
   const frame = { width: video.videoWidth * scale, height: video.videoHeight * scale };
   frame.x = (width - frame.width) / 2;
   frame.y = (height - frame.height) / 2;
-  ctx.drawImage(video, frame.x, frame.y, frame.width, frame.height);
   if (timestamp - lastScan >= 45) {
-    trackMarker(timestamp);
+    try {
+      trackMarker(timestamp);
+    } catch {
+      stopCamera("Не вдалося обробити кадр камери. Спробуй увімкнути камеру ще раз.");
+      return;
+    }
     lastScan = timestamp;
   }
   if (pose && timestamp - lastSeen <= 170) {
@@ -167,8 +173,7 @@ function render(timestamp) {
     ctx.fillRect(0, 0, width, height);
     drawWaveScene(ctx, demoProjection(width, height), signal, offset, false);
   } else {
-    ctx.fillStyle = "#102c28";
-    ctx.fillRect(0, 0, width, height);
+    ctx.clearRect(0, 0, width, height);
     if (video.readyState >= 2 && video.videoWidth > 0 && !video.paused) drawCamera(width, height, timestamp, offset);
   }
   requestAnimationFrame(render);
@@ -196,6 +201,7 @@ async function toggleAudio() {
   }
   el("sound").disabled = true;
   el("audio-status").hidden = true;
+  const request = ++audioRequest;
   try {
     if (!audio) {
       const Audio = window.AudioContext || window.webkitAudioContext;
@@ -207,7 +213,7 @@ async function toggleAudio() {
       oscillator.start();
     }
     if (audio.state !== "running") await audio.resume();
-    setPlaying(true);
+    if (request === audioRequest && !document.hidden) setPlaying(true);
   } catch {
     el("audio-status").textContent = "Не вдалося запустити звук. Візуалізація доступна.";
     el("audio-status").hidden = false;
@@ -246,9 +252,14 @@ el("camera").addEventListener("click", startCamera);
 el("sound").addEventListener("click", toggleAudio);
 el("open-marker").addEventListener("click", () => el("marker-dialog").showModal());
 el("print-marker").addEventListener("click", () => window.print());
-window.addEventListener("pagehide", () => {
-  stopCamera();
-  setPlaying(false);
+function stopMedia() {
+  if (mode === "camera") stopCamera();
+  audioRequest++;
+  if (playing) setPlaying(false);
+}
+window.addEventListener("pagehide", stopMedia);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) stopMedia();
 });
 readControls();
 requestAnimationFrame(render);

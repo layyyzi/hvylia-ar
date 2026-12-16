@@ -103,12 +103,6 @@ function drawWaveScene(ctx, project, { frequency, amplitude, shape, reference },
     return points;
   }
 
-  if (reference) {
-    ctx.setLineDash([6, 4]);
-    line(wave(front - 0.012, 440, 0.65, "sine"), "#a6dcec", 2);
-    ctx.setLineDash([]);
-  }
-
   const frontWave = wave(front, frequency, amplitude, shape);
   const backWave = wave(back, frequency, amplitude, shape);
   trace(backWave.concat(frontWave.slice().reverse()));
@@ -121,6 +115,12 @@ function drawWaveScene(ctx, project, { frequency, amplitude, shape, reference },
   line(backWave, "#c3e8ad", 1.35);
   line(frontWave, "#426b3f", 5);
   line(frontWave, "#defa85", 2.7);
+
+  if (reference) {
+    ctx.setLineDash([6, 4]);
+    line(wave(front, 440, 0.65, "sine"), "#a6dcec", 2);
+    ctx.setLineDash([]);
+  }
 
   if (!cameraMode) {
     ctx.fillStyle = "#d1e7da";

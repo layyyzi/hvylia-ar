@@ -303,6 +303,37 @@ dialog img { display: block; margin: auto; width: min(100%, 260px); height: auto
   .mode button .icon { display: none; }
   .plot-foot span { padding-inline: 4px; }
 }
+/* Keep the desktop laboratory visible on shorter laptop displays. */
+@media screen and (min-width: 761px) and (max-height: 850px) {
+  body { padding-top: 10px; }
+  .masthead { min-height: 54px; }
+  .intro { padding: 18px 0 16px; }
+  h1 { font-size: clamp(2rem, 4.2vw, 3.5rem); }
+  .intro p { margin-top: 6px; font-size: 1rem; }
+  .lab { gap: 14px; padding-bottom: 12px; }
+  .instrument-head { min-height: 56px; padding-block: 6px; }
+  .stage { min-height: clamp(220px, calc(100dvh - 300px), 409px); }
+  .scene-status { min-height: 40px; padding-block: 8px; }
+  .controls { padding-block: 13px; }
+  .controls > h2 { margin-bottom: 8px; }
+  .parameter { padding-block: 7px 8px; }
+  .parameter input[type="range"] { height: 26px; margin-top: 2px; }
+  .frequencies { margin-top: 3px; }
+  .frequencies button { min-height: 32px; }
+  .shapes legend { padding-top: 7px; }
+  .shape-choice span { min-height: 49px; gap: 3px; }
+  .compare { min-height: 36px; }
+  .sound-button { min-height: 44px; margin-top: 5px; }
+}
+@media screen and (min-width: 761px) and (max-height: 650px) {
+  .intro { padding-block: 10px; }
+  h1 { font-size: clamp(2rem, 3.6vw, 2.75rem); }
+  .stage { min-height: clamp(180px, calc(100dvh - 270px), 340px); }
+  .controls { padding-block: 10px; }
+  .parameter { padding-block: 5px; }
+  .shape-choice span { min-height: 44px; }
+}
+
 @media print {
   @page { margin: 15mm; }
   body { padding: 0; background: white; color: black; }

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f2f3eb">
+  <title>Хвиля AR — лабораторія звуку</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="vendor/cv.js" defer></script>
+  <script src="vendor/aruco.js" defer></script>
+  <script src="vendor/svd.js" defer></script>
+  <script src="vendor/posit1.js" defer></script>
+  <script src="scene.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="wave-icon" viewBox="0 0 24 24"><path d="M2 12h3l3-7 4 14 4-14 3 7h3"/></symbol>
+    <symbol id="marker-icon" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5m0 6v5h-5m-6 0H4v-5m5-6h6v6H9z"/></symbol>
+    <symbol id="camera-icon" viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-4v12l-6-4"/></symbol>
+    <symbol id="cube-icon" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Zm0 9 8-4.5M4 7.5l8 4.5v9"/></symbol>
+    <symbol id="play-icon" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="pause-icon" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14" stroke-width="3"/></symbol>
+    <symbol id="close-icon" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="sine-icon" viewBox="0 0 36 18"><path d="M1 9c4-11 13-11 17 0s13 11 17 0"/></symbol>
+    <symbol id="triangle-icon" viewBox="0 0 36 18"><path d="m1 9 8-7 18 14 8-7"/></symbol>
+    <symbol id="square-icon" viewBox="0 0 36 18"><path d="M1 9h3V3h14v12h14V9h3"/></symbol>
+  </svg>
+  <header class="masthead">
+    <div class="wordmark"><span class="brand-mark"><svg class="icon"><use href="#wave-icon"/></svg></span>Хвиля <span>AR</span></div>
+    <button id="open-marker" class="button marker-button"><svg class="icon"><use href="#marker-icon"/></svg>AR-мітка</button>
+  </header>
+
+  <main>
+    <div class="intro">
+      <h1>Лабораторія звуку</h1>
+      <p>Почуй тон і побач, як змінюється його хвиля.</p>
+    </div>
+    <div class="lab">
+      <section class="instrument" aria-labelledby="scene-title">
+        <div class="instrument-head">
+          <h2 id="scene-title">Модель хвилі</h2>
+          <div class="mode" role="group" aria-label="Режим перегляду">
+            <button id="demo" aria-pressed="true"><svg class="icon"><use href="#cube-icon"/></svg>Демо</button>
+            <button id="camera" aria-pressed="false"><svg class="icon"><use href="#camera-icon"/></svg>Камера</button>
+          </div>
+        </div>
+        <div id="stage" class="stage" data-mode="demo">
+          <canvas id="scene" aria-label="Просторова візуалізація звукової хвилі"></canvas>
+          <video id="video" playsinline muted hidden></video>
+          <div class="readout" aria-hidden="true"><span>ПЕРІОД</span><strong id="period">2,27 <small>мс</small></strong></div>
+          <div id="target" class="target" hidden aria-hidden="true"></div>
+          <div class="plot-foot" aria-hidden="true">
+            <span><i></i>Сигнал</span>
+            <span id="reference-legend" hidden><i></i>Еталон 440 Гц</span>
+            <span class="time">Вікно 8 мс</span>
+          </div>
+        </div>
+        <p class="scene-status" id="scene-status" role="status" data-state="demo">Демо працює без камери. Для AR перемкнись на камеру й наведи її на мітку.</p>
+      </section>
+
+      <section class="controls" aria-labelledby="controls-title">
+        <h2 id="controls-title">Параметри сигналу</h2>
+        <div class="parameter">
+          <div class="parameter-head">
+            <label for="frequency">Частота</label>
+            <output id="frequency-value" for="frequency">440 <small>Гц</small></output>
+          </div>
+          <input id="frequency" type="range" min="110" max="880" step="1" value="440" aria-valuetext="440 герц">
+          <div class="frequencies" role="group" aria-label="Готові частоти">
+            <button data-frequency="220" aria-pressed="false">220 Гц</button>
+            <button data-frequency="440" aria-pressed="true">440 Гц</button>
+            <button data-frequency="880" aria-pressed="false">880 Гц</button>
+          </div>
+        </div>
+        <div class="parameter">
+          <div class="parameter-head">
+            <label for="amplitude">Амплітуда</label>
+            <output id="amplitude-value" for="amplitude">65 <small>%</small></output>
+          </div>
+          <input id="amplitude" type="range" min="0" max="100" step="1" value="65" aria-valuetext="65 відсотків">
+        </div>
+        <fieldset class="parameter shapes">
+          <legend>Форма хвилі</legend>
+          <div class="shape-choice">
+            <label><input type="radio" name="shape" value="sine" checked><span><svg class="icon"><use href="#sine-icon"/></svg>Синус</span></label>
+            <label><input type="radio" name="shape" value="triangle"><span><svg class="icon"><use href="#triangle-icon"/></svg>Трикутна</span></label>
+            <label><input type="radio" name="shape" value="square"><span><svg class="icon"><use href="#square-icon"/></svg>Прямокутна</span></label>
+          </div>
+        </fieldset>
+        <label class="compare"><input id="reference" type="checkbox" role="switch"><span>Еталон 440 Гц</span></label>
+        <button id="sound" class="button sound-button" aria-pressed="false"><svg class="icon"><use href="#play-icon"/></svg><span>Відтворити тон</span></button>
+        <p id="audio-status" class="audio-status" role="status" hidden></p>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="marker-dialog" aria-labelledby="marker-title">
+    <div class="marker-head"><h2 id="marker-title">AR-мітка</h2><form method="dialog"><button class="button close-marker" aria-label="Закрити"><svg class="icon"><use href="#close-icon"/></svg></button></form></div>
+    <p>Надрукуй мітку або відкрий її на іншому екрані. Наведи камеру так, щоб у кадрі були всі чотири кути.</p>
+    <img src="marker.svg" alt="Квадратна чорно-біла мітка ArUco 42" width="260" height="260">
+    <button id="print-marker" class="button sound-button">Надрукувати мітку</button>
+  </dialog>
+</body>
+</html>

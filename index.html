@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#e6f3ee">
   <title>Хвиля AR — лабораторія звуку</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=3">
   <script src="vendor/cv.js" defer></script>
   <script src="vendor/aruco.js" defer></script>
   <script src="vendor/svd.js" defer></script>
   <script src="vendor/posit1.js" defer></script>
-  <script src="scene.js" defer></script>
-  <script src="acoustics.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="scene.js?v=3" defer></script>
+  <script src="acoustics.js?v=3" defer></script>
+  <script src="app.js?v=3" defer></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -80,7 +80,7 @@
           <button id="source-mic" aria-pressed="false">Мікрофон</button>
         </div>
         <div id="tone-controls">
-        <div class="parameter frequency-control">
+        <div class="parameter">
           <div class="parameter-head">
             <label for="frequency">Частота</label>
             <output id="frequency-value" for="frequency">440 <small>Гц</small></output>
@@ -92,7 +92,7 @@
             <button data-frequency="880" aria-pressed="false">880 Гц</button>
           </div>
         </div>
-        <div class="parameter amplitude-control">
+        <div class="parameter">
           <div class="parameter-head">
             <label for="amplitude">Амплітуда</label>
             <output id="amplitude-value" for="amplitude">65 <small>%</small></output>
@@ -113,14 +113,14 @@
         <p id="audio-status" class="audio-status" role="status" hidden></p>
         </div>
         <div id="mic-controls" hidden>
+          <button id="mic" class="button sound-button" aria-pressed="false">Увімкнути мікрофон</button>
+          <p id="mic-status" class="audio-status" role="status" data-state="idle">Скажи щось або плесни. Звук обробляється локально.</p>
           <dl class="measurements">
             <div><dt>Домінантна частота</dt><dd id="dominant">—</dd></div>
             <div><dt>Пікова амплітуда</dt><dd id="peak">—</dd></div>
             <div><dt>Рівень сигналу (RMS)</dt><dd id="level">—</dd></div>
           </dl>
           <p class="mic-note">% від цифрового максимуму, дБFS — цифровий рівень.</p>
-          <button id="mic" class="button sound-button" aria-pressed="false">Увімкнути мікрофон</button>
-          <p id="mic-status" class="audio-status" role="status" data-state="idle">Скажи щось або плесни. Звук обробляється локально.</p>
         </div>
       </section>
     </div>
@@ -139,7 +139,8 @@
     <div class="marker-head"><h2 id="help-title">Як користуватися</h2><form method="dialog"><button class="button close-marker" aria-label="Закрити"><svg class="icon"><use href="#close-icon"/></svg></button></form></div>
     <ol>
       <li>У режимі «Тон» зміни частоту, амплітуду чи форму й прослухай результат.</li>
-      <li>«Спектр» показує склад звуку. По горизонталі йде частота, а висота піка показує рівень цієї частоти. Наприклад, синус 440 Гц дає один пік, а голос і музика дають кілька.</li>
+      <li>«Спектр» показує рівень кожної частоти. Синус 440 Гц дає один пік, а мікрофон показує, як частоти голосу й музики змінюються з часом.</li>
+      <li>Позначка «Сигнал ×N» означає, що слабку хвилю збільшено на графіку. Числа мікрофона й спектр показують фактичний цифровий рівень.</li>
       <li>Щоб побачити сигнал у доповненій реальності, увімкни камеру й наведи її на надруковану мітку або мітку на іншому екрані.</li>
     </ol>
     <figure class="phone-link">

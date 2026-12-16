@@ -15,7 +15,7 @@ const decimal = new Intl.NumberFormat("uk", { minimumFractionDigits: 2, maximumF
 const measure = new Intl.NumberFormat("uk", { maximumFractionDigits: 1 });
 const STORAGE_KEY = "hvylia-ar-settings";
 const AudioEngine = window.AudioContext || window.webkitAudioContext;
-const samples = new Float32Array(385);
+const samples = new Float32Array(193);
 const bins = new Float32Array(SPECTRUM_SIZE).fill(SPECTRUM_FLOOR);
 const signal = {};
 const microphoneTrace = { amplitude: 0, frequency: DEFAULT_SETTINGS.frequency, shape: "sine", reference: false };
@@ -24,15 +24,14 @@ let settings;
 let paused = false;
 let elapsed = 0;
 let lastFrame = null;
+let lastPaint = -Infinity;
 let frameHandle = 0;
-let backdrop;
 let tone;
 let mic;
 let camera;
 let estimator;
 let candidate;
-let lastScan = -Infinity;
-let lastVideoTime = -1;
+let nextScan = 0;
 let lastRead = -Infinity;
 let lastMetrics = -Infinity;
 let fallbackFullscreen = false;
@@ -68,14 +67,14 @@ function mediaError(error, cameraMode) {
 function stopCamera(message) {
   const current = camera;
   camera = null;
+  if (current?.videoFrameHandle) video.cancelVideoFrameCallback?.(current.videoFrameHandle);
   stopTracks(current?.stream);
   video.pause();
   video.srcObject = null;
   video.hidden = true;
   tracking.reset();
   candidate = null;
-  lastScan = -Infinity;
-  lastVideoTime = -1;
+  nextScan = 0;
   stage.dataset.mode = "demo";
   pressed("demo", true);
   pressed("camera", false);
@@ -85,7 +84,10 @@ function stopCamera(message) {
 }
 
 async function startCamera() {
-  if (camera) return;
+  if (camera) {
+    if (el("scene-status").dataset.state !== "interrupted") return;
+    stopCamera();
+  }
   if (!navigator.mediaDevices?.getUserMedia) {
     stopCamera("Для доступу до камери відкрий сайт через HTTPS або localhost у звичайній вкладці браузера.");
     return;
@@ -102,8 +104,8 @@ async function startCamera() {
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: {
-        facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 },
-        frameRate: { ideal: 30 }
+        facingMode: { ideal: "environment" }, width: { ideal: 640 }, height: { ideal: 480 },
+        frameRate: { ideal: 24 }
       }
     });
     if (current !== camera) {
@@ -111,10 +113,21 @@ async function startCamera() {
       return;
     }
     current.stream = stream;
-    stream.getVideoTracks()[0].addEventListener("ended", () => {
+    const track = stream.getVideoTracks()[0];
+    current.track = track;
+    track.addEventListener("ended", () => {
       if (current === camera) stopCamera("Камеру від’єднано. Натисни «Камера», щоб підключити її знову.");
     });
     video.srcObject = stream;
+    if (video.requestVideoFrameCallback) {
+      function onVideoFrame(timestamp) {
+        if (camera !== current) return;
+        current.lastVideoFrame = timestamp;
+        current.videoFrameHandle = video.requestVideoFrameCallback(onVideoFrame);
+      }
+      current.lastVideoFrame = performance.now();
+      current.videoFrameHandle = video.requestVideoFrameCallback(onVideoFrame);
+    }
     await video.play();
     if (current !== camera) return;
     status("searching", "Пошук мітки. Тримай усі чотири кути в кадрі.");
@@ -125,7 +138,7 @@ async function startCamera() {
 }
 
 function trackMarker(timestamp) {
-  const scale = Math.min(1, 600 / Math.max(video.videoWidth, video.videoHeight));
+  const scale = Math.min(1, 540 / Math.max(video.videoWidth, video.videoHeight));
   const width = Math.max(1, Math.round(video.videoWidth * scale));
   const height = Math.max(1, Math.round(video.videoHeight * scale));
   if (scan.width !== width || scan.height !== height || !estimator) {
@@ -149,7 +162,8 @@ function drawPlot(project, width, height, cameraMode) {
   const trace = live ? microphoneTrace : signal;
   const captured = live ? samples : undefined;
   if (settings.view === "3d") {
-    drawWaveScene(ctx, project || demoProjection(width, height), trace, elapsed, cameraMode, captured);
+    const waveProject = cameraMode ? markerWaveProjection(project) : demoProjection(width, height);
+    drawWaveScene(ctx, waveProject, trace, elapsed, cameraMode, captured);
     return;
   }
   const tight = height < 160;
@@ -171,11 +185,12 @@ function drawCamera(width, height, timestamp) {
   const frame = { width: video.videoWidth * scale, height: video.videoHeight * scale };
   frame.x = (width - frame.width) / 2;
   frame.y = (height - frame.height) / 2;
-  if (timestamp - lastScan >= 48 && video.currentTime !== lastVideoTime) {
-    lastVideoTime = video.currentTime;
-    lastScan = timestamp;
+  if (timestamp >= nextScan && (camera.lastVideoFrame === undefined || camera.lastVideoFrame !== camera.scannedFrame)) {
+    camera.scannedFrame = camera.lastVideoFrame;
     try {
       trackMarker(timestamp);
+      const scanTime = performance.now() - timestamp;
+      nextScan = timestamp + Math.min(110, Math.max(66, scanTime * 3));
     } catch {
       stopCamera("Не вдалося обробити кадр. Увімкни камеру ще раз.");
       return;
@@ -203,44 +218,47 @@ function drawCamera(width, height, timestamp) {
   ctx.restore();
 }
 
-function invalidate() {
+function invalidate(force = true) {
+  if (force) lastPaint = -Infinity;
   if (!frameHandle && !document.hidden) frameHandle = requestAnimationFrame(render);
 }
 
 function render(timestamp) {
   frameHandle = 0;
+  const live = Boolean(mic?.analyser && mic.context.state === "running" && !mic.track.muted);
+  if ((camera || live) && timestamp - lastPaint < 31) {
+    invalidate(false);
+    return;
+  }
+  lastPaint = timestamp;
   const movingTone = !paused && settings.source === "tone" && settings.view !== "spectrum" && !reducedMotion.matches;
   if (movingTone && lastFrame !== null) elapsed += Math.min(timestamp - lastFrame, 50);
   lastFrame = movingTone ? timestamp : null;
-  if (mic?.analyser && !paused) readMicrophone(timestamp);
+  if (live && !paused) readMicrophone(timestamp);
 
   const width = stage.clientWidth;
   const height = stage.clientHeight;
   if (width && height) {
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const ratio = Math.min(window.devicePixelRatio || 1, camera ? 1.5 : 2);
     const pixelWidth = Math.round(width * ratio);
     const pixelHeight = Math.round(height * ratio);
     if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
       canvas.width = pixelWidth;
       canvas.height = pixelHeight;
-      backdrop = null;
     }
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, width, height);
     if (camera) {
-      ctx.clearRect(0, 0, width, height);
-      if (video.readyState >= 2 && video.videoWidth && !video.paused) drawCamera(width, height, timestamp);
-    } else {
-      if (!backdrop) {
-        backdrop = ctx.createRadialGradient(width * 0.52, height * 0.48, 0, width * 0.52, height * 0.5, width * 0.67);
-        backdrop.addColorStop(0, "#254a40");
-        backdrop.addColorStop(1, "#102c28");
+      if (camera.track?.muted || (camera.lastVideoFrame !== undefined && timestamp - camera.lastVideoFrame > 1000)) {
+        status("interrupted", "Камера зупинилась. Натисни «Камера», щоб відновити.");
+      } else if (video.readyState >= 2 && video.videoWidth && !video.paused) {
+        drawCamera(width, height, timestamp);
       }
-      ctx.fillStyle = backdrop;
-      ctx.fillRect(0, 0, width, height);
+    } else {
       drawPlot(null, width, height, false);
     }
   }
-  if (movingTone || camera?.stream || (!paused && mic?.analyser)) invalidate();
+  if (movingTone || camera?.stream || (!paused && live)) invalidate(false);
 }
 
 function closeAudio(context) {
@@ -307,6 +325,19 @@ function micStatus(state, text) {
   el("mic-status").textContent = text;
 }
 
+function syncMicrophone(current) {
+  if (mic !== current || !current.analyser) return;
+  if (current.track.muted || current.context.state !== "running") {
+    samples.fill(0);
+    bins.fill(SPECTRUM_FLOOR);
+    showMeasurements(null);
+    micStatus("error", "Звук перервано. Вимкни мікрофон і ввімкни його ще раз.");
+  } else {
+    micStatus("active", "Мікрофон активний. Сигнал обробляється локально.");
+  }
+  invalidate();
+}
+
 function showMeasurements(data) {
   const values = {
     dominant: data?.frequency ? `${measure.format(Math.round(data.frequency))} Гц` : "—",
@@ -324,9 +355,11 @@ function stopMicrophone(message) {
   stopTracks(current?.stream);
   current?.input?.disconnect();
   current?.analyser?.disconnect();
+  current?.silent?.disconnect();
   closeAudio(current?.context);
   samples.fill(0);
   if (settings.source === "mic") bins.fill(SPECTRUM_FLOOR);
+  if (settings.source === "mic" && settings.view !== "spectrum") el("plot-label").textContent = "Сигнал";
   lastRead = lastMetrics = -Infinity;
   showMeasurements(null);
   pressed("mic", false);
@@ -364,15 +397,12 @@ async function toggleMicrophone() {
     }
     current.stream = stream;
     const track = stream.getAudioTracks()[0];
+    current.track = track;
     track.addEventListener("ended", () => {
       if (mic === current) stopMicrophone("Мікрофон від’єднано. Перевір підключення й увімкни його ще раз.");
     });
-    track.addEventListener("mute", () => {
-      if (mic === current) micStatus("error", "Мікрофон тимчасово не передає звук. Якщо це не зникне, увімкни його ще раз.");
-    });
-    track.addEventListener("unmute", () => {
-      if (mic === current) micStatus("active", "Мікрофон активний. Сигнал обробляється локально.");
-    });
+    track.addEventListener("mute", () => syncMicrophone(current));
+    track.addEventListener("unmute", () => syncMicrophone(current));
     await ready;
     if (mic !== current) return;
     current.input = current.context.createMediaStreamSource(stream);
@@ -382,11 +412,18 @@ async function toggleMicrophone() {
     current.wave = new Float32Array(analyser.fftSize);
     current.fft = new Float32Array(analyser.frequencyBinCount);
     current.sampleRate = current.context.sampleRate;
-    current.input.connect(analyser);
+    current.bands = spectrumBands(current.fft.length, current.sampleRate, bins.length);
+    current.visualPeak = 0;
+    current.gain = 1;
+    current.silent = current.context.createGain();
+    current.silent.gain.value = 0;
+    // Під'єднаний граф підтримує аналіз у WebKit, нульовий рівень виключає звук із динаміків.
+    current.input.connect(analyser).connect(current.silent).connect(current.context.destination);
     current.analyser = analyser;
     el("mic").textContent = "Вимкнути мікрофон";
-    micStatus("active", "Мікрофон активний. Сигнал обробляється локально.");
-    invalidate();
+    current.context.addEventListener("statechange", () => syncMicrophone(current));
+    if (current.context.state !== "running") void current.context.resume().catch(() => {});
+    syncMicrophone(current);
   } catch (error) {
     if (mic === current) stopMicrophone(mediaError(error, false));
   }
@@ -394,17 +431,29 @@ async function toggleMicrophone() {
 
 function readMicrophone(timestamp) {
   if (timestamp - lastRead < 31) return;
+  const seconds = (timestamp - lastRead) / 1000;
   lastRead = timestamp;
-  const { analyser, wave, fft, sampleRate } = mic;
+  const { analyser, wave, fft, sampleRate, bands } = mic;
   const updateMetrics = timestamp - lastMetrics >= 150;
   analyser.getFloatTimeDomainData(wave);
-  analyser.getFloatFrequencyData(fft);
   captureWave(wave, sampleRate, samples);
-  microphoneSpectrum(fft, sampleRate, bins);
+  const visual = scaleMicrophoneWave(samples, mic.visualPeak, seconds);
+  mic.visualPeak = visual.peak;
+  mic.gain = visual.gain;
+  if (updateMetrics || settings.view === "spectrum") {
+    analyser.getFloatFrequencyData(fft);
+    microphoneSpectrum(fft, bands, bins);
+  }
   if (updateMetrics) {
     lastMetrics = timestamp;
     showMeasurements(measureAudio(wave, fft, sampleRate));
+    if (settings.view !== "spectrum") el("plot-label").textContent = microphoneLabel();
   }
+}
+
+function microphoneLabel() {
+  const gain = Math.round(mic?.gain || 1);
+  return gain > 1 ? `Сигнал ×${gain}` : "Сигнал";
 }
 
 function loadSettings() {
@@ -439,7 +488,7 @@ function updateControls() {
   el("frequency").setAttribute("aria-valuetext", `${frequency} герц`);
   el("amplitude").setAttribute("aria-valuetext", `${amplitude} відсотків`);
   el("reference-legend").hidden = !reference || live || spectrum;
-  el("plot-label").textContent = spectrum ? (live ? "FFT" : "Гармоніки тону") : "Сигнал";
+  el("plot-label").textContent = spectrum ? (live ? "FFT" : "Гармоніки тону") : live ? microphoneLabel() : "Сигнал";
   el("plot-scale").textContent = spectrum ? "дБFS · лог. шкала" : `Вікно ${live ? 32 : 8} мс`;
   canvas.setAttribute("aria-label", spectrum ? "Частотний спектр сигналу" : `Звукова хвиля у ${view.toUpperCase()}`);
   pressed("source-tone", !live);

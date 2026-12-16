@@ -27,7 +27,7 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { height: 100%; overflow: hidden; overscroll-behavior: none; }
+html { min-height: 100%; }
 [hidden] { display: none !important; }
 ::selection { color: var(--ink); background: var(--acid); }
 body {
@@ -37,9 +37,8 @@ body {
   isolation: isolate;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  height: 100vh;
-  height: 100dvh;
-  overflow: hidden;
+  min-height: 100vh;
+  min-height: 100svh;
   margin: 0;
   padding: max(env(safe-area-inset-top), var(--page-padding)) max(env(safe-area-inset-right), var(--page-gutter))
     max(env(safe-area-inset-bottom), var(--page-padding)) max(env(safe-area-inset-left), var(--page-gutter));
@@ -145,7 +144,7 @@ h2 { font-size: 1.15rem; font-weight: 800; letter-spacing: -.025em; }
 .mode button:focus-visible { outline-color: var(--acid); }
 .stage {
   position: relative;
-  min-height: 0;
+  min-height: clamp(290px, 43vh, 490px);
   flex: 1 1 0;
   overflow: hidden;
   isolation: isolate;
@@ -156,6 +155,7 @@ h2 { font-size: 1.15rem; font-weight: 800; letter-spacing: -.025em; }
 }
 .stage canvas, .stage video { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .stage video { object-fit: contain; pointer-events: none; }
+.stage[data-mode="demo"] { background: radial-gradient(ellipse at 52% 48%, #254a40, var(--screen) 82%); }
 .stage[data-mode="demo"]::after {
   content: "";
   position: absolute;
@@ -168,8 +168,6 @@ h2 { font-size: 1.15rem; font-weight: 800; letter-spacing: -.025em; }
   border: 1px solid #c5ffea3d;
   background: linear-gradient(150deg, #254449eb, #10282ce3) var(--screen);
   box-shadow: inset 0 1px 0 #e8fcff39, 0 3px 9px #081e2459;
-  -webkit-backdrop-filter: blur(9px);
-  backdrop-filter: blur(9px);
 }
 .readout { position: absolute; z-index: 1; top: 15px; left: 15px; pointer-events: none; display: grid; gap: 1px; padding: 7px 11px; border-radius: 13px; }
 .readout > span { color: #c2ddda; font-size: .7rem; font-weight: 800; letter-spacing: .12em; }
@@ -216,12 +214,10 @@ h2 { font-size: 1.15rem; font-weight: 800; letter-spacing: -.025em; }
 .scene-status { min-height: 42px; padding: 8px 19px 10px; color: #daece7; font-size: .81rem; }
 .scene-status[data-state="locked"] { color: var(--signal); }
 .scene-status[data-state="error"] { color: #ffddbb; }
+.scene-status[data-state="interrupted"] { color: #ffddbb; }
 .controls {
   align-self: start;
-  max-height: 100%;
   padding: 19px 22px 22px;
-  overflow: auto;
-  overscroll-behavior: contain;
 }
 .controls-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
 .controls-head .button { min-height: 40px; padding-inline: 11px; font-size: .77rem; }
@@ -308,7 +304,7 @@ h2 { font-size: 1.15rem; font-weight: 800; letter-spacing: -.025em; }
 .wavelength span, .measurements dt { font-size: .82rem; font-weight: 800; }
 .wavelength small { display: block; color: var(--muted); font-size: .72rem; font-weight: 650; }
 .wavelength output, .measurements dd { margin: 0; color: #1e5a42; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.measurements { margin: 0; }
+.measurements { margin: 13px 0 0; }
 .measurements div { min-height: 48px; }
 .mic-note { margin: 4px 0 10px; font-size: .75rem; }
 dialog { width: min(420px, 100% - 32px); max-height: calc(100dvh - 32px); padding: 22px; border-radius: 25px; color: var(--ink); background: linear-gradient(145deg, #fafffaf7, #e3f5edf2); }
@@ -331,129 +327,62 @@ dialog ol { display: grid; gap: 8px; margin: 12px 0 16px; padding-inline-start: 
 }
 .instrument.is-fullscreen { position: fixed; z-index: 3; inset: 0; height: 100dvh; }
 .has-fullscreen { overflow: hidden; }
+html:has(.has-fullscreen) { overflow: hidden; }
 .instrument:fullscreen .stage, .instrument.is-fullscreen .stage { min-height: 0; }
 
-@media screen and (max-width: 820px), screen and (max-height: 960px) {
-  .masthead { min-height: 50px; padding: 3px 9px 3px 12px; }
+@media screen and (min-width: 821px) and (max-height: 880px) {
+  .masthead { min-height: 54px; }
+  .intro { padding-block: 12px; }
+  h1 { font-size: clamp(2rem, 5vw, 3.5rem); }
+  .intro p { margin-top: 6px; font-size: 1rem; }
+  .instrument-head { min-height: 56px; }
+  .controls { padding-block: 14px; }
+  .parameter { padding-block: 7px; }
+  .shapes legend { padding-top: 8px; }
+  .shape-choice span { min-height: 45px; }
+}
+
+@media screen and (max-width: 820px) {
+  body { --page-gutter: 14px; --page-padding: 12px; }
+  .lab { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .masthead { min-height: 58px; padding: 6px 7px 6px 11px; }
+  .masthead, .controls { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .header-actions { gap: 4px; }
+  .header-actions .button { gap: 5px; padding-inline: 10px; font-size: .8rem; }
+  .intro { padding-block: 23px 17px; }
+  h1 { font-size: clamp(1.75rem, 7vw, 2.6rem); }
   .intro p { margin-top: 6px; }
-  .instrument, .controls { border-radius: 21px; }
-  .instrument-head { min-height: 48px; padding: 4px 10px; }
-  .instrument-head h2 { font-size: .92rem; }
-  .mode button { gap: 4px; min-height: 34px; padding-inline: 8px; }
-  .stage { margin-inline: 6px; border-radius: 14px; }
-  .plot-tools { padding: 3px 7px 0; }
-  .plot-tools button { padding-inline: 6px; }
-  .scene-status { min-height: 0; padding: 4px 10px 7px; font-size: .75rem; }
-  .readout { left: 7px; top: 7px; padding: 4px 7px; }
-  .readout strong { font-size: 1.1rem; }
-  .plot-foot { inset: auto 6px 6px; gap: 3px; }
-  .plot-foot span { padding: 2px 5px; }
-  .controls { padding: 8px 10px; }
-  .controls-head h2 { font-size: 1rem; }
-  .controls-head .button { min-height: 32px; }
-  .sources { margin: 4px 0; }
-  .frequencies button { min-height: 29px; }
-  #tone-controls { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: 10px; }
-  #tone-controls > :not(.frequency-control, .amplitude-control, .compare, .wavelength) { grid-column: 1 / -1; }
-  .parameter { padding: 3px 0 5px; }
-  .parameter-head { gap: 4px; }
-  .parameter label { font-size: .78rem; }
-  .parameter output { font-size: 1.05rem; white-space: nowrap; }
-  .parameter input[type="range"] { height: 25px; margin-top: 0; }
-  .frequencies:not(.sources) { gap: 3px; margin-top: 0; }
-  .frequency-control .frequencies button { padding-inline: 0; font-size: .7rem; }
-  .shapes legend { padding: 3px 0 0; font-size: .75rem; }
-  .shape-choice span { flex-direction: row; min-height: 32px; gap: 4px; }
-  .shape-choice .icon { width: 18px; height: 12px; }
-  .compare { min-height: 32px; padding: 2px 0; font-size: .75rem; }
-  .wavelength { padding: 2px 0; }
-  .wavelength span { font-size: .75rem; }
-  .wavelength small { font-size: .65rem; }
-  .wavelength output { font-size: .8rem; }
-  .sound-button { min-height: 37px; margin-top: 3px; }
-  .measurements div { min-height: 32px; }
-  .mic-note { margin: 3px 0 5px; }
+  .instrument, .controls { border-radius: 22px; }
+  .instrument-head { min-height: 60px; padding: 8px 12px; }
+  .instrument-head h2 { font-size: 1rem; }
+  .mode button { min-height: 42px; padding-inline: 9px; }
+  .stage { min-height: clamp(235px, 72vw, 430px); }
+  .plot-tools { padding: 7px 9px 0; }
+  .plot-tools button { min-height: 44px; }
+  .scene-status { min-height: 38px; padding: 7px 13px 12px; }
+  .controls { padding: 17px; }
+  .controls-head .button, .frequencies button { min-height: 44px; }
+  .sources { margin: 12px 0 15px; }
+  .shape-choice span { min-height: 55px; font-size: .72rem; }
+  .parameter input[type="range"] { height: 40px; margin-top: 0; }
+  .measurements div { min-height: 44px; }
 }
 
-@media screen and (max-width: 820px), screen and (max-height: 500px) {
-  main { grid-template-rows: minmax(0, 1fr); padding-top: 7px; }
-  .intro { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-  .intro p { display: none; }
-  .lab { grid-template-columns: minmax(0, 1fr) minmax(250px, 40%); }
-  .header-actions { gap: 3px; }
-  .header-actions .button { gap: 4px; padding-inline: 8px; font-size: .75rem; }
+@media screen and (min-width: 700px) and (max-width: 820px) and (orientation: landscape) {
+  .lab { grid-template-columns: minmax(0, 1fr) minmax(280px, 40%); gap: 14px; }
+  .stage { min-height: 280px; }
 }
 
-@media screen and (max-width: 820px) and (orientation: portrait), screen and (max-width: 519px) {
-  body { --page-gutter: 8px; }
-  .lab { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-  .controls { align-self: stretch; max-height: 57dvh; }
-}
-
-@media screen and (max-width: 820px) and (orientation: portrait), screen and (max-width: 519px), screen and (max-height: 410px) {
-  .measurements { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
-  .measurements div { display: block; padding-top: 4px; }
-  .measurements dt { font-size: .72rem; }
-  .measurements dd { font-size: .9rem; }
-}
-
-@media screen and (max-width: 365px), screen and (max-height: 400px) {
-  .instrument-head .mode .icon, .shape-choice .icon, .header-actions .icon { display: none; }
-  .plot-foot span { padding-inline: 4px; }
-  .plot-tools button { font-size: .73rem; }
-}
-
-@media screen and (max-width: 365px) {
-  .masthead { gap: 5px; padding-inline: 7px 5px; }
+@media screen and (max-width: 390px) {
+  body { --page-gutter: 10px; }
+  .masthead { gap: 6px; padding-inline: 8px 6px; }
+  .header-actions .button { padding-inline: 7px; }
   .wordmark { gap: 4px; font-size: 17px; }
-  .brand-mark { width: 27px; height: 27px; margin-inline-end: 0; }
-  .brand-mark .icon { width: 19px; height: 19px; }
-  .header-actions { flex-wrap: nowrap; }
-  .header-actions .button { padding-inline: 6px; }
-}
-
-@media screen and (max-height: 670px) and (max-width: 820px) and (orientation: portrait), screen and (max-height: 410px) {
-  body { --page-padding: 5px; }
-  main { padding-top: 5px; }
-  .lab { gap: 6px; }
-  .masthead { min-height: 44px; }
-  .header-actions .button { min-height: 36px; }
-  .instrument-head { min-height: 40px; padding-block: 2px; }
-  .mode button { min-height: 30px; }
-  .plot-tools button { min-height: 32px; }
-  .scene-status { padding-block: 2px 5px; }
-  .readout strong { font-size: .95rem; }
-  .readout { display: flex; align-items: baseline; gap: 4px; }
-  .readout > span { letter-spacing: .02em; }
-  .controls {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 3px 6px;
-    padding: 6px 8px;
-  }
-  .controls-head { display: contents; }
-  .controls-head h2, .shapes legend { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-  .controls-head .button { grid-area: 1 / 2; }
-  .sources { grid-area: 1 / 1; margin: 0; }
-  #tone-controls, #mic-controls { grid-column: 1 / -1; }
-  #tone-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6px; }
-  .shape-choice .icon { display: none; }
-  .parameter { padding-block: 2px 3px; }
-  .parameter input[type="range"] { height: 22px; }
-  .frequency-control .frequencies button { letter-spacing: -.015em; white-space: nowrap; }
-  .compare { gap: 6px; }
-  .audio-status { margin-top: 4px; font-size: .75rem; }
-  .wavelength { gap: 3px; }
-  .wavelength small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-}
-
-@media screen and (min-width: 520px) and (max-width: 690px) and (orientation: landscape) {
-  #fullscreen .icon { display: inline-block; vertical-align: middle; }
-  #fullscreen span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-}
-
-@media screen and (max-height: 550px) {
-  .scene-status[data-state="demo"] { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .brand-mark { width: 29px; height: 29px; margin-inline-end: 0; }
+  .brand-mark .icon { width: 20px; height: 20px; }
+  .mode button .icon, .header-actions .icon { display: none; }
+  .plot-tools button { padding-inline: 6px; }
+  .plot-foot { inset: auto 8px 9px; gap: 4px; }
 }
 
 @media screen and (max-height: 520px) {

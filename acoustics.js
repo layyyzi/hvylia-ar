@@ -71,6 +71,20 @@ function captureWave(samples, sampleRate, output) {
   }
 }
 
+function scaleMicrophoneWave(samples, previousPeak, seconds) {
+  let sum = 0;
+  for (const value of samples) sum += value;
+  const mean = sum / samples.length;
+  let peak = 0;
+  for (const value of samples) peak = Math.max(peak, Math.abs(value - mean));
+  const heldPeak = Math.max(peak, previousPeak * Math.exp(-seconds / 0.35));
+  const gain = peak < 0.0004 ? 1 : Math.max(1, Math.min(24, 0.72 / heldPeak));
+  for (let i = 0; i < samples.length; i++) {
+    samples[i] = Math.max(-1, Math.min(1, (samples[i] - mean) * gain));
+  }
+  return { peak: heldPeak, gain };
+}
+
 function spectrumPosition(hz, maxHz) {
   return Math.log(hz / MIN_SPECTRUM_HZ) / Math.log(maxHz / MIN_SPECTRUM_HZ);
 }
@@ -79,12 +93,21 @@ function spectrumIndex(hz, maxHz, length) {
   return Math.min(length - 1, Math.floor(spectrumPosition(hz, maxHz) * length));
 }
 
-function microphoneSpectrum(bins, sampleRate, output) {
-  output.fill(SPECTRUM_FLOOR);
+function spectrumBands(binCount, sampleRate, bandCount) {
   const maxHz = sampleRate / 2;
-  const step = maxHz / bins.length;
-  for (let i = Math.ceil(MIN_SPECTRUM_HZ / step); i < bins.length; i++) {
-    const index = spectrumIndex(i * step, maxHz, output.length);
+  const step = maxHz / binCount;
+  const bands = new Int16Array(binCount).fill(-1);
+  for (let i = Math.ceil(MIN_SPECTRUM_HZ / step); i < binCount; i++) {
+    bands[i] = spectrumIndex(i * step, maxHz, bandCount);
+  }
+  return bands;
+}
+
+function microphoneSpectrum(bins, bands, output) {
+  output.fill(SPECTRUM_FLOOR);
+  for (let i = 0; i < bins.length; i++) {
+    const index = bands[i];
+    if (index < 0) continue;
     output[index] = Math.max(output[index], bins[i] + SPECTRUM_GAIN);
   }
 }

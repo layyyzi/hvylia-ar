@@ -155,9 +155,25 @@ runInContext(`
   assert.ok(captured.every((value) => Math.abs(value) <= amplitude));
   assert.ok(captured[0] >= 0 && captured[0] < 0.05);
 
+  const quiet = Float32Array.of(0.004, -0.004, 0.004, -0.004);
+  const quietVisual = scaleMicrophoneWave(quiet, 0, 0.034);
+  assert.equal(quietVisual.gain, 24);
+  assert.ok(Math.max(...quiet) > 0.09, "Слабкий сигнал видно без зміни показів мікрофона");
+  const silence = new Float32Array(4);
+  assert.equal(scaleMicrophoneWave(silence, quietVisual.peak, 0.034).gain, 1);
+  assert.ok(silence.every((value) => value === 0));
+  const loud = Float32Array.of(-1, 1);
+  assert.equal(scaleMicrophoneWave(loud, quietVisual.peak, 0.034).gain, 1);
+  assert.deepEqual([...loud], [-1, 1]);
+
+  const frontFacing = { bestRotation: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], bestTranslation: [0, 0, 3] };
+  const projected = markerWaveProjection(cameraProjection(frontFacing, 240, 240, 320, { x: 0, y: 0, width: 240, height: 320 }));
+  assert.ok(Math.abs(projected([0, 0, -1])[1] - projected([0, 0, 0])[1]) > 50,
+    "Фронтальний ракурс мітки зберігає вертикальний розмах хвилі");
+
   const bins = new Float32Array(SPECTRUM_SIZE);
   const maxHz = sampleRate / 2;
-  microphoneSpectrum(fft, sampleRate, bins);
+  microphoneSpectrum(fft, spectrumBands(fft.length, sampleRate, bins.length), bins);
   assert.ok(bins[spectrumIndex(center * sampleRate / wave.length, maxHz, bins.length)] > -8);
   const fundamental = spectrumIndex(hz, maxHz, bins.length);
   const third = spectrumIndex(hz * 3, maxHz, bins.length);

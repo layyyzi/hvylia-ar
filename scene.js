@@ -198,6 +198,11 @@ function cameraProjection(pose, focalLength, imageWidth, imageHeight, frame) {
   };
 }
 
+// Розмах хвилі спрямований уздовж мітки, а не вглиб кадру при фронтальному ракурсі.
+function markerWaveProjection(project) {
+  return ([x, y, z]) => project([x + y * 0.32, -z + y * 0.42 - 0.42, 0.5 + y * 0.7]);
+}
+
 function drawWaveScene(ctx, project, { frequency, amplitude, shape, reference }, elapsed, cameraMode, samples) {
   function trace(points) {
     ctx.beginPath();
@@ -345,15 +350,21 @@ function drawFlatPlot(ctx, project, { signal, elapsed, samples, bins, maxHz, cam
   }
 
   if (bins) {
+    const [left, bottom] = project([0, 1]);
+    const [right, edge] = project([1, 1]);
+    const count = Math.max(1, Math.min(bins.length, Math.floor(Math.hypot(right - left, edge - bottom) / 3)));
     ctx.beginPath();
-    for (let i = 0; i < bins.length; i++) {
-      if (bins[i] <= SPECTRUM_FLOOR) continue;
-      const x = (i + 0.5) / bins.length;
+    for (let i = 0; i < count; i++) {
+      const end = Math.floor((i + 1) * bins.length / count);
+      let peak = SPECTRUM_FLOOR;
+      for (let j = Math.floor(i * bins.length / count); j < end; j++) peak = Math.max(peak, bins[j]);
+      if (peak <= SPECTRUM_FLOOR) continue;
+      const x = (i + 0.5) / count;
       ctx.moveTo(...project([x, 1]));
-      ctx.lineTo(...project([x, Math.max(0, bins[i] / SPECTRUM_FLOOR)]));
+      ctx.lineTo(...project([x, Math.max(0, peak / SPECTRUM_FLOOR)]));
     }
     ctx.strokeStyle = "#defa85";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = cameraMode ? 1.4 : 2;
     ctx.stroke();
   } else {
     function trace(level, frequency, shape, captured) {

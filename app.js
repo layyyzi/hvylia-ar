@@ -6,6 +6,7 @@ const canvas = el("scene");
 const ctx = canvas.getContext("2d");
 const video = el("video");
 const detector = new AR.Detector({ dictionaryName: MARKER_DICTIONARY, maxHammingDistance: 3 });
+const tracking = new MarkerTracker();
 const scan = document.createElement("canvas");
 const scanCtx = scan.getContext("2d", { willReadFrequently: true });
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -16,9 +17,6 @@ let mode = "demo";
 let stream;
 let cameraRequest = 0;
 let estimator;
-let corners;
-let pose;
-let lastSeen = -Infinity;
 let lastScan = -Infinity;
 let audio;
 let oscillator;
@@ -31,8 +29,8 @@ function status(state, message) {
   if (caption.dataset.state !== state || caption.textContent !== message) {
     caption.dataset.state = state;
     caption.textContent = message;
+    el("target").hidden = state !== "searching";
   }
-  el("target").hidden = state !== "searching";
 }
 
 function setMode(nextMode) {
@@ -48,9 +46,8 @@ function stopCamera(message) {
   stream?.getTracks().forEach((track) => track.stop());
   stream = null;
   video.srcObject = null;
-  corners = null;
-  pose = null;
-  lastSeen = lastScan = -Infinity;
+  tracking.reset();
+  lastScan = -Infinity;
   setMode("demo");
   if (message) status("error", message);
   else status("demo", "Демо працює без камери. Для AR перемкнись на камеру й наведи її на мітку.");
@@ -101,9 +98,7 @@ function trackMarker(timestamp) {
     scan.height = height;
     // Без калібрування камери оцінюємо фокусну відстань за розміром кадру.
     estimator = new POS.Posit(1, Math.max(width, height));
-    corners = null;
-    pose = null;
-    lastSeen = -Infinity;
+    tracking.reset();
   }
 
   scanCtx.drawImage(video, 0, 0, width, height);
@@ -111,14 +106,8 @@ function trackMarker(timestamp) {
   const marker = markers.find((candidate) => candidate.id === MARKER_ID);
   if (!marker) return;
 
-  const centered = marker.corners.map(({ x, y }) => ({ x: x - width / 2, y: height / 2 - y }));
-  const nextCorners = centered.map((point, i) => {
-    if (!corners) return point;
-    return { x: 0.72 * point.x + 0.28 * corners[i].x, y: 0.72 * point.y + 0.28 * corners[i].y };
-  });
-  corners = nextCorners;
-  pose = estimateMarkerPose(estimator, corners);
-  lastSeen = timestamp;
+  const corners = marker.corners.map(({ x, y }) => ({ x: x - width / 2, y: height / 2 - y }));
+  tracking.observe(corners, estimator, timestamp);
 }
 
 function drawCamera(width, height, timestamp, elapsed) {
@@ -135,23 +124,24 @@ function drawCamera(width, height, timestamp, elapsed) {
     }
     lastScan = timestamp;
   }
-  if (corners && timestamp - lastSeen <= 170) {
+  const match = tracking.sample(timestamp);
+  if (match) {
     ctx.save();
     ctx.beginPath();
     ctx.rect(frame.x, frame.y, frame.width, frame.height);
     ctx.clip();
-    if (pose) {
+    if (match.pose) {
       status("locked", "Мітку розпізнано. Рухай камеру, щоб оглянути хвилю.");
-      const project = cameraProjection(pose, estimator.focalLength, scan.width, scan.height, frame);
+      ctx.globalAlpha = Math.min(match.opacity, match.poseOpacity);
+      const project = cameraProjection(match.pose, estimator.focalLength, scan.width, scan.height, frame);
       drawWaveScene(ctx, project, signal, elapsed, true);
     } else {
       status("seen", "Мітку видно. Трохи зміни кут камери, щоб з’явилася хвиля.");
     }
-    drawMarkerFrame(ctx, corners, scan.width, scan.height, frame);
+    ctx.globalAlpha = match.opacity;
+    drawMarkerFrame(ctx, match.corners, scan.width, scan.height, frame);
     ctx.restore();
   } else {
-    corners = null;
-    pose = null;
     status("searching", "Наведи камеру на AR-мітку. Тримай у кадрі всі чотири кути.");
   }
 }

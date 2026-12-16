@@ -6,6 +6,8 @@ const WAVE_HALF_WIDTH = 1.36;
 const WAVE_CENTER = -0.54;
 const MARKER_ID = 42;
 const MARKER_DICTIONARY = "ARUCO_MIP_36h12";
+const MARKER_LOST_AFTER = 360;
+const MARKER_FADE_DURATION = 130;
 
 function waveValue(shape, phase) {
   const sine = Math.sin(phase);
@@ -25,7 +27,7 @@ function demoProjection(width, height) {
   };
 }
 
-function estimateMarkerPose(estimator, corners) {
+function estimateMarkerPose(estimator, corners, previous) {
   const pose = estimator.pose(corners);
   const shortestSide = Math.min(...corners.map((corner, i) => {
     const next = corners[(i + 1) % corners.length];
@@ -33,7 +35,111 @@ function estimateMarkerPose(estimator, corners) {
   }));
   // POSIT додає похибки чотирьох кутів. Допуск має зростати разом із розміром мітки в кадрі.
   const tolerance = Math.max(7, shortestSide * 0.12);
-  return pose.bestError >= 0 && pose.bestError <= tolerance && pose.bestTranslation[2] > 0 ? pose : null;
+  const usable = (error, translation) => error >= 0 && error <= tolerance && translation[2] > 0;
+  const best = usable(pose.bestError, pose.bestTranslation);
+  const alternative = usable(pose.alternativeError, pose.alternativeTranslation);
+  if (alternative && (!best || (previous && Math.abs(pose.bestError - pose.alternativeError) <= 3))) {
+    // Майже однакові проєкції можуть дати два нахили. Зберігаємо той, що ближчий до попереднього.
+    const closeness = (rotation) => rotation.flat().reduce((sum, value, i) =>
+      sum + value * previous.bestRotation[Math.floor(i / 3)][i % 3], 0);
+    if (!best || closeness(pose.alternativeRotation) > closeness(pose.bestRotation)) {
+      return { bestRotation: pose.alternativeRotation, bestTranslation: pose.alternativeTranslation };
+    }
+  }
+  return best ? pose : null;
+}
+
+function rotationQuaternion([[a, b, c], [d, e, f], [g, h, i]]) {
+  const trace = a + e + i;
+  if (trace > 0) {
+    const s = 2 * Math.sqrt(trace + 1);
+    return [(h - f) / s, (c - g) / s, (d - b) / s, s / 4];
+  }
+  if (a >= e && a >= i) {
+    const s = 2 * Math.sqrt(1 + a - e - i);
+    return [s / 4, (b + d) / s, (c + g) / s, (h - f) / s];
+  }
+  if (e >= i) {
+    const s = 2 * Math.sqrt(1 + e - a - i);
+    return [(b + d) / s, s / 4, (f + h) / s, (c - g) / s];
+  }
+  const s = 2 * Math.sqrt(1 + i - a - e);
+  return [(c + g) / s, (f + h) / s, s / 4, (d - b) / s];
+}
+
+function quaternionRotation([x, y, z, w]) {
+  return [
+    [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+    [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+    [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]
+  ];
+}
+
+class MarkerTracker {
+  constructor() {
+    this.reset();
+  }
+
+  reset() {
+    this.targetCorners = this.corners = null;
+    this.targetPose = this.translation = this.rotation = this.targetRotation = null;
+    this.seenAt = this.poseAt = this.renderedAt = -Infinity;
+  }
+
+  observe(corners, estimator, timestamp) {
+    if (timestamp - this.seenAt >= MARKER_LOST_AFTER) this.reset();
+    const pose = estimateMarkerPose(estimator, corners, this.targetPose);
+    this.targetCorners = corners;
+    this.seenAt = timestamp;
+    if (pose) {
+      this.targetPose = pose;
+      this.targetRotation = rotationQuaternion(pose.bestRotation);
+      this.poseAt = timestamp;
+    }
+  }
+
+  sample(timestamp) {
+    if (!this.targetCorners) return null;
+    const age = timestamp - this.seenAt;
+    if (age >= MARKER_LOST_AFTER) {
+      this.reset();
+      return null;
+    }
+
+    const dt = Math.min(timestamp - this.renderedAt, 50);
+    this.renderedAt = timestamp;
+    this.corners ??= this.targetCorners;
+    const distance = Math.max(...this.targetCorners.map((point, i) =>
+      Math.hypot(point.x - this.corners[i].x, point.y - this.corners[i].y)));
+    // Малий рух фільтруємо сильніше. Великі зміщення мають швидко наздоганяти мітку.
+    const movement = Math.max(0, Math.min(1, (distance - 3) / 26));
+    const easing = 1 - Math.exp(-dt / (125 - 87 * movement));
+    this.corners = this.targetCorners.map((point, i) => ({
+      x: this.corners[i].x + (point.x - this.corners[i].x) * easing,
+      y: this.corners[i].y + (point.y - this.corners[i].y) * easing
+    }));
+
+    const poseAge = timestamp - this.poseAt;
+    let pose = null;
+    if (this.targetPose && poseAge < MARKER_LOST_AFTER) {
+      const target = this.targetPose.bestTranslation;
+      this.translation ??= target;
+      this.translation = this.translation.map((value, i) => value + (target[i] - value) * easing);
+      this.rotation ??= this.targetRotation;
+      // Кватерніони q і -q задають один поворот. Вибираємо короткий напрям інтерполяції.
+      const dot = this.rotation.reduce((sum, value, i) => sum + value * this.targetRotation[i], 0);
+      const turn = 1 - Math.exp(-dt / (145 - 85 * movement));
+      const next = this.rotation.map((value, i) =>
+        value + ((dot < 0 ? -1 : 1) * this.targetRotation[i] - value) * turn);
+      const length = Math.hypot(...next);
+      this.rotation = next.map((value) => value / length);
+      pose = { bestRotation: quaternionRotation(this.rotation), bestTranslation: this.translation };
+    } else {
+      this.targetPose = this.translation = this.rotation = null;
+    }
+    const opacity = (elapsed) => Math.min(1, (MARKER_LOST_AFTER - elapsed) / MARKER_FADE_DURATION);
+    return { corners: this.corners, pose, opacity: opacity(age), poseOpacity: pose ? opacity(poseAge) : 0 };
+  }
 }
 
 function drawMarkerFrame(ctx, corners, imageWidth, imageHeight, frame) {

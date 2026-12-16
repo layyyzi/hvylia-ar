@@ -68,6 +68,46 @@ runInContext(`
   drawMarkerFrame(canvas, phoneCorners, 304, 538, { x: 24, y: 10, width: 152, height: 269 });
   assert.deepEqual(drawnCorners.filter((_, i) => i % 2 === 0),
     [[58, 95], [149.5, 94], [145.5, 188.5], [55, 185.5]], "Рамка збігається з кутами мітки");
+
+  const flat = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const flipped = [[-1, 0, 0], [0, 1, 0], [0, 0, -1]];
+  assert.equal(quaternionRotation(rotationQuaternion(flipped))[2][2], -1);
+  const stablePose = { bestRotation: flat, bestTranslation: [0, 0, 3] };
+  const ambiguous = { pose: () => ({ bestError: 2, bestRotation: flipped, bestTranslation: [0, 0, 3],
+    alternativeError: 3, alternativeRotation: flat, alternativeTranslation: [0, 0, 3] }) };
+  assert.equal(estimateMarkerPose(ambiguous, phoneCorners, stablePose).bestRotation, flat,
+    "Майже однакові рішення POSIT не перевертають сцену");
+
+  const origin = [{ x: -50, y: 50 }, { x: 50, y: 50 }, { x: 50, y: -50 }, { x: -50, y: -50 }];
+  const shift = (x) => origin.map((point) => ({ x: point.x + x, y: point.y }));
+  const mockEstimator = { pose: (points) => ({ bestError: 0, bestRotation: flat,
+    bestTranslation: [(points[0].x + 50) / 100, 0, 3] }) };
+  const tracker = new MarkerTracker();
+  tracker.observe(origin, mockEstimator, 0);
+  tracker.sample(0);
+  for (let i = 1; i <= 12; i++) {
+    const time = i * 48;
+    tracker.observe(shift(i % 2 === 0 ? -2 : 2), mockEstimator, time);
+    let filtered;
+    for (let j = 0; j < 3; j++) filtered = tracker.sample(time + j * 16);
+    assert.ok(Math.abs(filtered.corners[0].x + 50) < 1, "Фільтр приглушує тремтіння рамки");
+    assert.ok(Math.abs(filtered.pose.bestTranslation[0]) < 0.01, "Фільтр приглушує тремтіння хвилі");
+  }
+  tracker.observe(shift(55), mockEstimator, 624);
+  const start = tracker.sample(624);
+  assert.ok(start.corners[0].x < 0 && start.corners[0].x > -45, "Рамка наздоганяє рух без стрибка");
+  let following;
+  for (let time = 640; time <= 864; time += 16) {
+    if (time % 48 === 0) tracker.observe(shift(55), mockEstimator, time);
+    following = tracker.sample(time);
+  }
+  assert.ok(following.corners[0].x > 0, "Рамка встигає за переміщенням мітки");
+  assert.ok(following.pose.bestTranslation[0] > 0.5, "Хвиля встигає за переміщенням мітки");
+  assert.equal(tracker.sample(1000).opacity, 1, "Коротка втрата одного чи кількох кадрів не гасить сцену");
+  assert.ok(tracker.sample(1152).opacity < 1, "При втраті мітки сцена поступово зникає");
+  assert.equal(tracker.sample(1240), null, "Сцена не лишається в кадрі без мітки");
+  tracker.observe(shift(-35), mockEstimator, 1280);
+  assert.equal(tracker.sample(1280).corners[0].x, -85, "Після тривалої втрати рамка відразу на новій мітці");
   assert.deepEqual(detector.detect({ width, height, data: data.fill(255) }), []);
   assert.ok(Math.abs(waveValue("sine", Math.PI / 2) - 1) < 0.001);
   assert.ok(Math.abs(waveValue("triangle", Math.PI / 6) - 1 / 3) < 0.001);
